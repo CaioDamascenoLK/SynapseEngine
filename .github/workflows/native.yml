@@ -71,10 +71,10 @@ jobs:
           name: Conversor-Android-demo-debug
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
-  # Publica a versão do setup.iss quando ela chega na main. Se a release já existe, não mexe nela.
+  # main: publica a versão do setup.iss uma única vez. Outros branches: atualizam a pré-release "beta".
   release:
     needs: [windows, android]
-    if: ${{ github.ref == 'refs/heads/main' && github.event_name == 'push' }}
+    if: ${{ github.event_name == 'push' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -91,6 +91,12 @@ jobs:
       - name: Publish
         run: |
           v=$(sed -n 's/^AppVersion=//p' native/setup.iss | tr -d '\r')
-          if gh release view "v$v" >/dev/null 2>&1; then echo "v$v já publicada"; exit 0; fi
           (cd "pronto/SynapseStudio-$v-Windows-portatil" && zip -qr "../../SynapseStudio-$v-portatil.zip" .)
-          gh release create "v$v" --target "$GITHUB_SHA" --title "Synapse Studio $v" --generate-notes "pronto/SynapseStudio-$v-Setup/"*.exe "SynapseStudio-$v-portatil.zip"
+          files=("pronto/SynapseStudio-$v-Setup/"*.exe "SynapseStudio-$v-portatil.zip")
+          if [ "$GITHUB_REF" = refs/heads/main ]; then
+            if gh release view "v$v" >/dev/null 2>&1; then echo "v$v já publicada"; exit 0; fi
+            gh release create "v$v" --target "$GITHUB_SHA" --title "Synapse Studio $v" --generate-notes "${files[@]}"
+          else
+            if gh release view beta >/dev/null 2>&1; then gh release delete beta --cleanup-tag --yes; fi
+            gh release create beta --prerelease --target "$GITHUB_SHA" --title "Synapse Studio $v (teste)" --notes "Versão de teste do branch $GITHUB_REF_NAME. Pode ter defeitos. Baixe o Setup para instalar ou o portátil para só extrair e abrir." "${files[@]}"
+          fi
