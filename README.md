@@ -15,3 +15,9 @@ Cada botão executa uma sequência linear. Arquivo e pasta exigem uma operação
 - EZmysql — validação de porta e montagem de URL local. Não inicia um servidor.
 - EZguard — SHA-256 via Web Crypto, sem análise de ameaças.
 - EZvoice — adaptação em Web Audio com filtro, compressor e ganho para WAV mono de 48 kHz. Sem o motor nativo de redução de ruído. Arquivos até 32 MB e áudio até cinco minutos.
+
+## Desktop em validação
+
+O novo projeto Tauri 2 em src-tauri usa apenas os recursos web locais, sem comandos personalizados nem acesso ao shell. A exportação de projetos continua restrita a HTML. Nenhum instalador está liberado para distribuição.
+
+Para desenvolvimento em Windows com Node, Rust MSVC, ferramentas C++ e WebView2, execute `node test.cjs` e `npx --yes @tauri-apps/cli@2 build`. O script stage.cjs separa o JavaScript dos arquivos HTML para aplicar a política de conteúdo. A compilação não substitui uma análise de segurança.

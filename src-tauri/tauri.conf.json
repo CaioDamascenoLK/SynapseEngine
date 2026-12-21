@@ -1,0 +1,34 @@
+{
+  "productName": "Synapse Studio",
+  "version": "0.1.1",
+  "identifier": "com.caiodamascenolk.synapse",
+  "build": {
+    "beforeBuildCommand": "node stage.cjs",
+    "beforeDevCommand": "node stage.cjs",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "Synapse Studio",
+        "width": 1280,
+        "height": 800,
+        "minWidth": 800,
+        "minHeight": 600,
+        "dragDropEnabled": false
+      }
+    ],
+    "security": {
+      "csp": "default-src 'none'; script-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'none'"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": [
+      "nsis"
+    ],
+    "icon": [
+      "icons/icon.ico"
+    ]
+  }
+}
