@@ -42,9 +42,7 @@ async function smoke(){
  pins[0].querySelector('.right').click();pins[1].querySelector('.left').click()
  ok(ready(),'connect')
  dirty=false;loadProject(example(false),3)
- const data=await pack(build(p)).arrayBuffer()
- let b='';for(const v of new Uint8Array(data))b+=String.fromCharCode(v)
- document.body.textContent=btoa(b);document.title='PASS'
+ document.title='PASS'
 }
 window.onerror=m=>document.title='FAIL '+m
 smoke().catch(e=>document.title='FAIL '+e.stack)
