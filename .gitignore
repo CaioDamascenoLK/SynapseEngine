@@ -4,3 +4,5 @@
 /src-tauri/icons/
 *.exe
 *.msi
+node_modules/
+/modules/labels.bundle.js

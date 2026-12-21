@@ -5,10 +5,15 @@ if(start<0||end<=start||/const STUB=|function pack\(|Exportar EXE/.test(html))th
 const script=html.slice(start+8,end)
 new Function(script)
 fs.mkdirSync('dist',{recursive:true})
-const allowed=['index.html','studio.js','synapse.svg','synapse.ico']
+const allowed=['index.html','studio.js','modules','synapse.svg','synapse.ico']
 if(fs.readdirSync('dist').some(f=>!allowed.includes(f)))throw Error('Arquivos inesperados em dist')
 fs.writeFileSync('dist/studio.js',script)
-fs.writeFileSync('dist/index.html',(html.slice(0,start)+'<script src="studio.js"></script>'+html.slice(end+9)).replaceAll('0.1.1 Web','0.1.1 Desktop'))
-for(const icon of allowed.slice(2))fs.copyFileSync(icon,'dist/'+icon)
+fs.writeFileSync('dist/index.html',(html.slice(0,start).replace('modules/loader.js','modules/labels.bundle.js')+'<script src="studio.js"></script>'+html.slice(end+9)).replaceAll('0.2.0 Web','0.2.0 Desktop'))
+for(const icon of allowed.slice(3))fs.copyFileSync(icon,'dist/'+icon)
 fs.mkdirSync('src-tauri/icons',{recursive:true})
 fs.copyFileSync('synapse.ico','src-tauri/icons/icon.ico')
+
+fs.mkdirSync('dist/modules',{recursive:true})
+if(fs.readdirSync('dist/modules').some(x=>x!=='labels.bundle.js'))throw Error('Módulo inesperado em dist.')
+if(fs.existsSync('modules/labels.bundle.js'))fs.copyFileSync('modules/labels.bundle.js','dist/modules/labels.bundle.js')
+else fs.writeFileSync('dist/modules/labels.bundle.js','// Optional PDF engine not installed.')

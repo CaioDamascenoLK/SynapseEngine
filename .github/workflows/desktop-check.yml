@@ -2,7 +2,7 @@ name: Desktop validation
 on:
   push:
     branches: [main]
-    paths: ['src-tauri/**', 'stage.cjs', 'index.html', '.github/workflows/desktop-check.yml']
+    paths: ['modules/**', 'package.json', 'smoke.js', 'test.cjs', 'src-tauri/**', 'stage.cjs', 'index.html', '.github/workflows/desktop-check.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -14,6 +14,9 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - run: npm install --ignore-scripts --no-audit --no-fund
+      - run: npm run pdf
+      - run: node stage.cjs
       - run: node test.cjs
       - run: npx --yes @tauri-apps/cli@2 build
       - name: Inspect local build outputs

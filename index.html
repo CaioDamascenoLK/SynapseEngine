@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Synapse Engine • 0.1.1 Web</title><link rel="icon" href="synapse.ico">
+<title>Synapse Engine • 0.2.0 Web</title><link rel="icon" href="synapse.ico">
 <style id="base">
 *{box-sizing:border-box}body{margin:0;background:#101114;color:#f4f4f5;font:14px/1.5 system-ui,sans-serif}
 button,input,select{font:inherit;color:inherit;border:1px solid #383940;background:#23242a;border-radius:7px;padding:9px 12px;min-width:0}
@@ -10,6 +10,10 @@ article{background:#1b1c21;border:1px solid #34353a;border-radius:17px;padding:2
 article>*{display:block;margin:0 0 17px;width:100%;white-space:pre-wrap}article>*:last-child{margin-bottom:0}
 article input{display:block;width:100%;margin-top:6px;background:#111216;padding:13px}article button{padding:13px}
 output{background:#26272c;padding:17px;border-radius:8px;color:#ffdf66;font-size:18px}output svg{display:block;width:100%;background:white}
+article.free{position:relative;max-width:100%;padding:0;overflow:auto}
+article table{width:100%;border-collapse:collapse}article td{border:1px solid #505158;padding:6px}
+article video{display:block}article>div{overflow-wrap:anywhere}
+@media(max-width:540px){article.free:not(.edit){height:auto!important;padding:16px}article.free:not(.edit)>*{position:static!important;width:100%!important;margin-bottom:14px!important}}
 </style>
 <style>
 header,nav,footer,.row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
@@ -62,16 +66,176 @@ header{padding:10px 16px}aside button{padding:7px 10px}
 #stage article>*:last-child{margin:0}#stage article input,#stage article button,#stage output{padding:9px}
 nav{padding:6px}footer{padding:5px 16px}
 }
-</style><div id="splash"><img src="synapse.svg" alt="">SYNAPSE</div><header><img alt="" src="synapse.svg"><strong>SYNAPSE</strong><small>0.1.1 Web</small><input id="name" aria-label="Projeto" maxlength="80">
+#projects{display:flex;background:#121316;overflow:auto;flex:none;border-bottom:1px solid #34353a}
+#projects button{background:none;border:0;border-radius:0;border-right:1px solid #292a2f;white-space:nowrap;padding:8px 16px;font-size:12px}
+#projects .current{box-shadow:inset 0 -2px #ffbb1b;color:#ffcc54}
+#add,.props{display:grid;grid-template-columns:1fr 1fr;gap:5px}#add button{margin:0;font-size:12px;padding:7px}#add svg{width:12px}
+aside{width:228px}aside textarea{background:#24252b;color:white;width:100%;min-height:70px}
+.props input{padding:5px;height:32px}aside select{font-size:12px}
+nav button,nav select,header button,footer button{font-size:12px;padding:7px 9px}
+#stage{cursor:grab}#stage article{cursor:default;max-width:none}
+article.edit.free{background-image:radial-gradient(#45464a 1px,transparent 1px);background-size:1% 8px}
+article.edit.free>*{cursor:move;touch-action:none;user-select:none}
+article.edit.free>.active:after{content:'';position:absolute;right:0;top:45%;background:#ffbb1b;width:9px;height:12px;cursor:ew-resize}
+article.edit>*:hover{outline:1px dashed #ffbd39}article.edit>*>*{pointer-events:none}
+dialog{background:#191a1e;color:#f5f5f6;border:1px solid #44454b;border-radius:16px;width:min(720px,94vw);max-height:82vh;padding:26px}
+dialog::backdrop{background:#060709b8;backdrop-filter:blur(5px)}
+dialog h2{margin-top:0}dialog button{margin:4px;font-size:13px}
+.close{float:right}.choice{width:47%;vertical-align:top;text-align:left;padding:16px;color:#ffcb55;font-size:16px}
+dialog small{display:block;font-weight:400;margin:6px 0}.module{padding:10px;border-top:1px solid #38393e}
+#log{max-height:96px;overflow:auto;font:12px monospace;color:#ffcb55;padding:8px}
+.node input,#flow .node select{width:100%;padding:4px;font-size:12px;margin:2px 0}
+.node input.memo{border:0;color:#aaa;background:transparent}
+.node .other{top:98px;background:#fb8787}.node .pin{top:45px}.node .pin.other{top:97px}
+.node.ran{border-color:#51d890}#plane path.ran{stroke:#51d890}
+#board{height:clamp(205px,26vh,420px)}
+.focused #stage{display:none}.focused #logic{flex:1;min-height:0;overflow:auto}.focused #board{height:calc(100% - 82px)}
+#flow small{max-width:380px}#flow .row{gap:6px}
+header{padding:8px 14px}#logic h4{margin:0 0 6px}footer{padding:4px 12px}
+@media(min-width:951px){#stage{min-height:100px}#stage article{margin:0 auto}nav{padding:6px}#stage article:not(.free){padding:16px}#stage article:not(.free)>*{margin-bottom:9px}}
+</style><dialog id="modal"></dialog><div id="splash"><img src="synapse.svg" alt="">SYNAPSE</div><header><img alt="" src="synapse.svg"><strong>SYNAPSE</strong><small>0.2.0 Web</small><input id="name" aria-label="Projeto" maxlength="80">
 <button id="fresh">Novo</button><button id="open">Abrir</button><input type="file" id="file" hidden accept=".synapse,application/json">
-<button id="save">Salvar</button><button id="export" class="gold">Exportar HTML</button></header>
+<button id="save">Salvar</button><button id="export" class="gold">Exportar HTML</button><button id="api" title="Exportar servidor Node.js local">API</button><button id="modules">Módulos</button><button id="func">Funções</button></header><div id="projects"></div>
 <main><aside><h4>COMPONENTES</h4><div id="add"></div><hr><h4>ESTRUTURA</h4><div id="list"></div></aside>
-<section><nav><button id="undo" title="Desfazer">↶</button><button id="redo" title="Refazer">↷</button><button id="design">Interface</button><button id="run">Executar</button></nav>
+<section><nav><button id="undo" title="Desfazer">↶</button><button id="redo" title="Refazer">↷</button><button id="design">Interface</button><button id="run">Executar</button><button id="free">Livre</button><select id="device" title="Largura"><option value="420">Auto</option><option value="1100">Desktop</option><option value="768">Tablet</option><option value="360">Celular</option></select><select id="zoom" title="Zoom"><option value="50" >50%</option><option value="75" >75%</option><option value="100" selected>100%</option><option value="125" >125%</option><option value="150" >150%</option></select><button id="focus">Sinapses</button></nav>
 <div id="stage"></div><div id="logic"><h4>SINAPSES · AO CLICAR</h4><div id="flow"></div></div></section>
 <aside><h4>INSPETOR</h4><div id="ins"></div><hr><h4>EXEMPLOS</h4><button id="temp">Temperatura</button><button id="bars">Código de barras</button><div id="examples"></div></aside></main>
-<footer>GENESIS &nbsp; / &nbsp; Local <span id="msg" role="status">Selecione um componente para editar</span></footer>
+<div id="log" hidden></div><footer><button id="logs">Console</button>INTEGRATION &nbsp; / &nbsp; Local <span id="msg" role="status">Selecione um componente para editar</span></footer>
+<script src="modules/loader.js"></script>
 <script>
-function runtime(p,root,pick,selected){
+function runtime(p,root,pick,selected,trace){
+ const globals=new Map()
+ const valueOf=id=>{const input=nodes.get(id);return input.type==='file'?input.files:input.value}
+ async function run(c,out){
+   const locals=new Map()
+   let v=valueOf(c.from),n=c.steps.find(x=>x.key==='from')
+   const move=id=>c.steps.find(x=>x.id===id)
+   const num=x=>{
+     const t=String(x).trim().replace(',','.')
+     if(!t||!Number.isFinite(Number(t)))throw Error('Era esperado um número.')
+     return Number(t)
+   }
+   const apply=async(key,arg)=>{
+     const vars=arg.startsWith('@')?globals:locals
+     switch(key){
+       case 'plus':return String(num(v)+num(arg))
+       case 'minus':return String(num(v)-num(arg))
+       case 'times':return String(num(v)*num(arg))
+       case 'divide':if(!num(arg))throw Error('Divisão por zero.');return String(num(v)/num(arg))
+       case 'join':return v+arg
+       case 'set':vars.set(arg,v);return v
+       case 'get':if(!vars.has(arg))throw Error('Variável ausente: '+arg);return vars.get(arg)
+       case 'repeat':{
+         if(!Number.isInteger(num(arg))||num(arg)<1||num(arg)>100||v.length*num(arg)>1000000)throw Error('Repetição limitada a 100 vezes e 1 milhão de caracteres.')
+         return v.repeat(num(arg))
+       }
+       case 'sonar':{
+         function absorcao(rt, comp, larg, alt) {
+    const V = comp * larg * alt, S = 2 * (comp * larg + comp * alt + larg * alt);
+    return { volume: V, area: S, alfa: rt ? Math.min(1, 0.161 * V / (rt * S)) : null };
+  }
+         const a=v.trim().split(/[;\s]+/).map(num)
+         if(a.length!==4||a.some(x=>x<=0))throw Error('Use RT60 em segundos e comprimento, largura e altura em metros.')
+         const r=absorcao(...a)
+         return r.volume.toFixed(2)+' m³ · '+r.area.toFixed(2)+' m² · α ≈ '+r.alfa.toFixed(3)
+       }
+       case 'pdf':{
+         const file=v[0]
+         if(!file||file.size>32000000)throw Error('Escolha um PDF até 32 MB.')
+         if(!globalThis.EZlabel)throw Error('O motor PDF requer a edição com dependências instaladas.')
+         const data=await globalThis.EZlabel.analisar([{nome:file.name,bytes:new Uint8Array(await file.arrayBuffer())}])
+         if(!data.etiquetas.length)throw Error('Nenhuma etiqueta do Mercado Livre encontrada.')
+         const bytes=await globalThis.EZlabel.gerar(data)
+         const a=document.createElement('a')
+         a.download='etiquetas.pdf';a.textContent='Baixar PDF · '+data.etiquetas.length+' etiquetas';a.style.color='inherit'
+         a.href=URL.createObjectURL(new Blob([bytes],{type:'application/pdf'}))
+         setTimeout(()=>URL.revokeObjectURL(a.href),600000);out.append(a)
+         return data.avisos.join('\n')
+       }
+       default:return processValue(key,v,out)
+     }
+   }
+   for(let i=0;i<52;i++){
+     if(n.key==='to'){out.append(String(v));return}
+     let next=n.next
+     if(n.key!=='from'){
+       const arg=n.ref?valueOf(n.ref):n.arg||''
+       if(n.key==='if')next=num(v)>=num(arg)?n.next:n.other
+       else if(n.key==='call'){
+         const fn=p.functions.find(x=>x.name===n.arg)
+         for(const step of fn.steps)v=await apply(step.key,step.arg||'')
+       }else v=await apply(n.key,arg)
+       if(typeof v==='string'&&v.length>33554432)throw Error('Resultado grande demais.')
+       trace?.(c.id,n.id,n.key,next)
+     }
+     n=move(next)
+   }
+   throw Error('Limite do fluxo atingido.')
+ }
+ function style(el,c){
+   if(c.color)el.style.color=c.color
+   if(c.bg)el.style.backgroundColor=c.bg
+   if(c.font)el.style.fontSize=c.font+'px'
+   if(c.radius!=null)el.style.borderRadius=c.radius+'px'
+   if(c.border)el.style.border='1px solid '+c.border
+   if(c.family)el.style.fontFamily=c.family
+   if(p.free){
+     const pos=c.layout||{x:24,y:24,w:240}
+     Object.assign(el.style,{position:'absolute',left:pos.x/8+'%',top:pos.y+'px',width:pos.w/8+'%',margin:0})
+     card.style.height=Math.max(parseInt(card.style.height)||500,pos.y+150)+'px'
+   }
+ }
+ function visual(el,c){
+   if(c.kind==='image'){
+     const img=document.createElement('img')
+     img.alt=c.label;img.style.width='100%';img.style.display='block'
+     if(c.data)img.src=c.data
+     el.replaceChildren(img)
+   }
+   if(c.kind==='table'||c.kind==='chart'){
+     const rows=c.label.split('\n').slice(0,80).map(x=>x.split(';'))
+     el.replaceChildren()
+     if(c.kind==='table'){
+       const table=document.createElement('table')
+       for(const row of rows){const tr=table.insertRow();for(const t of row)tr.insertCell().textContent=t}
+       el.append(table)
+     }else{
+       const max=Math.max(1,...rows.map(r=>Number(r[1])||0))
+       for(const [label,val] of rows){
+         const bar=document.createElement('div');bar.textContent=label+' · '+(val||0)
+         bar.style.background='linear-gradient(90deg,#c0852355 '+Math.max(0,100*Number(val)/max)+'%,transparent 0)'
+         el.append(bar)
+       }
+     }
+   }
+   if(c.kind==='tabs'){
+     el.replaceChildren()
+     const panel=document.createElement('p')
+     for(const row of c.label.split('\n')){
+       const [name,body]=row.split(';'),button=document.createElement('button')
+       button.textContent=name;button.onclick=()=>panel.textContent=body||''
+       if(!el.children.length)button.click()
+       el.append(button)
+     }
+     el.append(panel)
+   }
+   if(['camera','screen'].includes(c.kind)&&!pick){
+     const video=document.createElement('video'),button=document.createElement('button')
+     const stop=()=>{video.srcObject?.getTracks().forEach(t=>t.stop());video.srcObject=null;button.textContent=c.label}
+     video.muted=true;video.autoplay=true;video.style.width='100%';stop()
+     button.onclick=async()=>{
+       if(video.srcObject)return stop()
+       try{
+         const stream=c.kind==='camera'?await navigator.mediaDevices.getUserMedia({video:true}):await navigator.mediaDevices.getDisplayMedia({video:true})
+         video.srcObject=stream
+         if(!video.isConnected)return stop()
+         stream.getVideoTracks()[0].onended=stop;button.textContent='Parar prévia'
+       }catch{button.textContent='Captura indisponível · Tentar de novo'}
+     }
+     el.replaceChildren(button,video)
+   }
+ }
+
  // EZlabel • src/core/code128.mjs
 // Code 128 (subconjunto C, só dígitos em pares): usado pra chave de acesso de 44 dígitos.
 // Devolve a lista de larguras alternando barra/espaço, em módulos.
@@ -202,13 +366,19 @@ async function processValue(op,v,out){
    if(!Number.isFinite(result))throw Error('Número fora do limite.')
    return result.toLocaleString('pt-BR',{maximumFractionDigits:4})+(f?' °F':' °C')
  }
- const nodes=new Map(),card=document.createElement('article')
+ const nodes=new Map()
+ if(root.action){
+   for(const f of p.items.filter(c=>c.kind==='field'))nodes.set(f.id,{value:String(root.fields[f.id]??'')})
+   let result=''
+   return run(root.action,{append:v=>result+=v}).then(()=>result)
+ }
+ const card=document.createElement('article')
  root.replaceChildren(card)
- if(pick)card.className='edit'
+ if(pick)card.className='edit';if(p.free)card.classList.add('free')
  for(const c of p.items){
-   const el=document.createElement(({title:'h2',field:'label',file:'label',folder:'label',button:'button',out:'output',text:'p'})[c.kind])
+   const el=document.createElement(({title:'h2',field:'label',file:'label',folder:'label',button:'button',out:'output',text:'p',image:'div',tabs:'div',table:'div',chart:'div',camera:'div',screen:'div'})[c.kind])
    el.textContent=c.label
-   nodes.set(c.id,el)
+   nodes.set(c.id,el);style(el,c);visual(el,c)
    if(['field','file','folder'].includes(c.kind)){
      const input=document.createElement('input')
      if(c.kind!=='field'){input.type='file';if(c.kind==='folder')input.webkitdirectory=true}
@@ -224,11 +394,8 @@ async function processValue(op,v,out){
        out.replaceChildren()
        el.disabled=true
        try{
-         const input=nodes.get(c.from)
-         let value=input.type==='file'?input.files:input.value
-         for(const op of c.steps||[c.op])value=await processValue(op,value,out)
-         out.append(value)
-       }catch(e){out.textContent=e.message}
+         await run(c,out)
+       }catch(e){out.textContent=e.message;trace?.(c.id,0,e.message,0)}
        finally{el.disabled=false}
      }
    }
@@ -238,10 +405,20 @@ async function processValue(op,v,out){
    }
    card.append(el)
  }
+ if(!pick){
+   for(const b of p.items.filter(c=>c.kind==='button'&&c.event==='input'))nodes.get(b.from).addEventListener('input',()=>nodes.get(b.id).click())
+   const handler=e=>{
+     if(!root.contains(card)){document.removeEventListener('keydown',handler);return}
+     if(!e.altKey||!card.isConnected)return
+     const b=p.items.find(c=>c.kind==='button'&&c.hotkey?.toLowerCase()===e.key.toLowerCase())
+     if(b){e.preventDefault();nodes.get(b.id).click()}
+   }
+   document.addEventListener('keydown',handler)
+ }
 }
 const $=id=>document.getElementById(id)
-const kinds={title:'Título',text:'Texto',field:'Campo',file:'Arquivo',folder:'Pasta',button:'Botão',out:'Saída'}
-const ops={trim:'Remover espaços',read:'Ler texto',url:'Codificar URL',json:'Formatar JSON',hash:'SHA-256 · EZguard',audio:'Voz WAV · EZvoice',site:'Tipo de site · EZhost',bot:'Tipo de bot · EZbot',db:'URL local · EZmysql',cf:'°C → °F',fc:'°F → °C',bars:'Code 128C',upper:'Maiúsculas',lower:'Minúsculas',count:'Contar caracteres'}
+const kinds={title:'Título',text:'Texto',field:'Campo',file:'Arquivo',folder:'Pasta',button:'Botão',out:'Saída',image:'Imagem',table:'Tabela',chart:'Gráfico',tabs:'Abas',camera:'Câmera',screen:'Tela'}
+const ops={trim:'Remover espaços',read:'Ler texto',url:'Codificar URL',json:'Formatar JSON',hash:'SHA-256 · EZguard',audio:'Voz WAV · EZvoice',site:'Tipo de site · EZhost',bot:'Tipo de bot · EZbot',db:'URL local · EZmysql',cf:'°C → °F',fc:'°F → °C',bars:'Code 128C',upper:'Maiúsculas',lower:'Minúsculas',count:'Contar caracteres',times:'Multiplicar',divide:'Dividir',plus:'Somar',minus:'Subtrair',if:'Se ≥ / senão',join:'Adicionar texto',repeat:'Repetir texto',set:'Guardar variável',get:'Ler variável',call:'Chamar função',sonar:'Absorção · Sonar',pdf:'Etiquetas PDF'}
 const icons={
   play: '<path d="M7 4.5v15l12-7.5z" fill="currentColor" stroke="none"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
@@ -258,7 +435,7 @@ function   curve (a, b) {
   }
 const wire='<svg width="36" height="24" viewBox="0 0 100 24" preserveAspectRatio="none"><path d="'+curve([0,12],[100,12])+'" stroke="#ffbb1b" stroke-width="2" fill="none"/></svg>'
 let p,sel,live=false,dirty=false
-const msg=s=>$('msg').textContent=s
+const msg=s=>{$('msg').textContent=s;if(!['Modo de edição','Alterações não salvas','Prévia ativa · Interface para voltar'].includes(s))logLine(s)}
 function example(bar){
  const title=bar?'Código de barras':'Conversor de temperatura'
  return {version:1,name:title,items:[
@@ -269,7 +446,7 @@ function example(bar){
 }
 function validate(q){
  const ids=new Set()
- if(q?.version!==1||typeof q.name!=='string'||!Array.isArray(q.items)||q.items.length>500)return false
+ if(![1,2].includes(q?.version)||!Array.isArray(q.functions??[])||(q.functions??[]).length>50||!(q.functions??[]).every(validFn)||typeof q.name!=='string'||!Array.isArray(q.items)||q.items.length>500)return false
  for(const c of q.items){
    if(!c||!Number.isSafeInteger(c.id)||c.id<1||c.id>1e7||ids.has(c.id)||typeof c.kind!=='string'||!Object.hasOwn(kinds,c.kind)||typeof c.label!=='string'||typeof(c.hint??'')!=='string')return false
    if(c.kind==='button'&&(typeof c.op!=='string'||!Object.hasOwn(ops,c.op)||![c.from,c.to].every(Number.isSafeInteger)))return false
@@ -278,6 +455,10 @@ function validate(q){
      if(!Array.isArray(g)||g.length>50||g.some(n=>!n||!Number.isInteger(n.id)||n.id<1||n.id>1e6||!Number.isInteger(n.next)||typeof n.key!=='string'||(!['from','to'].includes(n.key)&&!Object.hasOwn(ops,n.key))||![n.x,n.y].every(v=>Number.isFinite(v)&&v>=0&&v<=12000)))return false
      if(new Set(g.map(n=>n.id)).size!==g.length||['from','to'].some(k=>g.filter(n=>n.key===k).length!==1))return false
    }
+   if(c.graph?.some?.(n=>['arg','memo'].some(k=>n[k]!=null&&typeof n[k]!=='string')||n.ref!=null&&!Number.isInteger(n.ref)||n.other!=null&&!Number.isInteger(n.other)))return false
+   if(c.layout&&(!['x','y','w'].every(k=>Number.isFinite(c.layout[k])&&c.layout[k]>=0)||c.layout.x+c.layout.w>800||c.layout.w<64||c.layout.y>60000))return false
+   if(c.data&&!/^data:image\/(png|jpeg|webp);base64,[a-zA-Z0-9+/=]+$/.test(c.data))return false
+   if(c.hotkey!=null&&typeof c.hotkey!=='string')return false
    ids.add(c.id)
  }
  return true
@@ -290,8 +471,8 @@ function ready(){
  return true
 }
 function loadProject(q,id){
- if(dirty&&!confirm('Descartar as alterações não salvas?'))return
- p=q;p.items.filter(x=>x.kind==='button').forEach(init);historyList=[];cursor=-1;checkpoint();dirty=false;$('name').value=q.name;pick(id??q.items[0]?.id)
+ stash();current=sessions.length;q.version=2;q.functions??=[];if(q.free)q.items.forEach(layout);$('device').value=q.free?1100:420
+ p=q;p.items.filter(x=>x.kind==='button').forEach(init);historyList=[];cursor=-1;checkpoint();dirty=false;$('name').value=q.name;stash();pick(id??q.items[0]?.id)
 }
 function pick(id){sel=id;live=false;draw()}
 function change(){p.items.filter(x=>x.kind==='button').forEach(init);checkpoint();dirty=true;live=false;draw()}
@@ -302,15 +483,18 @@ function btn(parent,label,action){
 function executable(q){
  const copy=structuredClone(q)
  for(const b of copy.items.filter(x=>x.kind==='button')){
-   b.steps=compile(b);delete b.graph
+   b.steps=compile(b,copy);delete b.graph
  }
  return copy
 }
 function canvas(){
- runtime(live?executable(p):p,$('stage'),live?null:pick,sel)
+ $('stage').querySelectorAll('video').forEach(v=>v.srcObject?.getTracks().forEach(t=>t.stop()))
+ runtime(live?executable(p):p,$('stage'),live?null:pick,sel,trace)
+ positionCanvas()
  if(!p.items.length)$('stage').textContent='Adicione componentes no painel à esquerda.'
 }
 function draw(){
+ tabs();$("free").classList.toggle("gold",!!p.free);document.body.classList.toggle("playing",live)
  canvas()
  $('design').classList.toggle('gold',!live)
  $('run').classList.toggle('gold',live)
@@ -330,18 +514,19 @@ function draw(){
    }
  })
  const ins=$('ins'),flow=$('flow'),i=p.items.findIndex(c=>c.id===sel),c=p.items[i]
- ins.replaceChildren();flow.textContent='Selecione um botão para conectar o fluxo.'
+ ins.replaceChildren();flow.inert=false;flow.style.pointerEvents='';flow.textContent='Selecione um botão para conectar o fluxo.'
  msg(live?'Prévia ativa · Interface para voltar':dirty?'Alterações não salvas':'Modo de edição')
- if(live){ins.textContent='Teste seu aplicativo no centro.';flow.textContent='Em execução';return}
+ if(live){ins.textContent='Teste seu aplicativo no centro.';flow.textContent='Em execução';const b=p.items.find(x=>x.kind==='button'&&x.id===sel);if(b){graphEditor(b);flow.querySelectorAll('button,input,select').forEach(x=>x.disabled=true);flow.querySelectorAll('.node>div').forEach(x=>x.onpointerdown=null);flow.querySelectorAll('path').forEach(x=>x.onclick=null)}return}
  if(!c)return
  function edit(key,label){
-   const input=document.createElement('input')
+   const input=document.createElement(['text','table','chart','tabs'].includes(c.kind)?'textarea':'input')
    input.value=c[key]||''
    input.onchange=checkpoint;input.oninput=()=>{dirty=true;c[key]=input.value;canvas();$('list').children[i].textContent=c.id+' · '+c.label;msg('Alterações não salvas')}
    ins.append(label,input)
  }
  edit('label',kinds[c.kind]+' · '+c.id)
  if(c.kind==='field')edit('hint','Exemplo')
+ inspect(c,i,ins)
  for(const d of [-1,1])btn(ins,d<0?'↑ Subir':'↓ Descer',()=>{
    p.items.splice(i,1);p.items.splice(i+d,0,c);change()
  }).disabled=!p.items[i+d]
@@ -357,11 +542,11 @@ for(const [kind,label] of Object.entries(kinds))btn($('add'),label,()=>{
  if(p.items.length>=500)return msg('Limite de 500 componentes.')
  sel=1
  while(p.items.some(x=>x.id===sel))sel++
- const c={id:sel,kind,label}
+ const c={id:sel,kind,label:({tabs:'Início;Bem-vindo!\nSobre;Nosso projeto',table:'Produto;Qtd.\nCaneta;12',chart:'A;25\nB;60'})[kind]||label};if(p.free)layout(c,p.items.length)
  if(kind==='button')Object.assign(c,{from:0,to:0,op:'upper'})
  p.items.push(c);change()
 }).insertAdjacentHTML('afterbegin',icon('plus'))
-$('name').onchange=checkpoint; $('name').oninput=e=>{dirty=true;p.name=e.target.value;msg('Alterações não salvas')}
+$('name').onchange=checkpoint; $('name').oninput=e=>{dirty=true;p.name=e.target.value;tabs();msg('Alterações não salvas')}
 $('run').onclick=()=>{if(ready()){live=true;draw()}}
 $('design').onclick=()=>pick(sel)
 $('temp').onclick=()=>loadProject(example(false),3)
@@ -386,7 +571,7 @@ function download(ext,data){
 $('save').onclick=()=>{download('synapse',JSON.stringify(p,null,2));dirty=false;msg('Download do projeto solicitado')}
 function build(q){
  q=executable(q)
- const used=new Set(q.items.flatMap(x=>x.steps||[]))
+ const used=new Set(q.items.flatMap(x=>(x.steps||[]).map(n=>n.key)))
  let source=runtime.toString()
  if(!used.has('bars'))source=source.slice(0,source.indexOf('// EZlabel'))+source.slice(source.indexOf('function projectType'))
  if(!used.has('site')&&!used.has('bot'))source=source.slice(0,source.indexOf('function projectType'))+source.slice(source.indexOf('async function processValue'))
@@ -394,30 +579,38 @@ function build(q){
 
  return '<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'+$('base').outerHTML+'<body><script>const p=JSON.parse('+JSON.stringify(JSON.stringify(q)).replaceAll('<','\\u003c')+');document.title=p.name;('+source+')(p,document.body)<\/script></body></html>'
 }
-$('export').onclick=()=>{if(ready())download('html',build(p))}
-const ports={hash:'file',read:'file',audio:'file',site:'folder',bot:'folder'}
+$('export').onclick=()=>{if(ready()){if(p.items.some(c=>c.graph?.some(n=>n.key==='pdf')))return msg('O módulo PDF roda apenas no Studio equipado.');download('html',build(p))}}
+const ports={pdf:'file',hash:'file',read:'file',audio:'file',site:'folder',bot:'folder'}
 function init(c){
  if(!c.graph)c.graph=[
  {id:1,x:24,y:36,key:'from',next:2},
  {id:2,x:255,y:36,key:c.op,next:3},
  {id:3,x:486,y:36,key:'to',next:0}]
 }
-function compile(c){
+function compile(c,project=p){
  init(c)
- const src=p.items.find(x=>x.id===c.from)
- if(!src||!p.items.some(x=>x.kind==='out'&&x.id===c.to))throw Error('Escolha uma entrada e uma saída.')
- let n=c.graph.find(x=>x.key==='from'),type=src.kind
- const steps=[]
- while(n.key!=='to'){
-   n=c.graph.find(x=>x.id===n.next)
-   if(!n||n.key==='from'||steps.length>=c.graph.length)throw Error('Fio desconectado ou ciclo no fluxo.')
-   if(n.key==='to')break
+ const src=project.items.find(x=>x.id===c.from)
+ if(!src||!project.items.some(x=>x.kind==='out'&&x.id===c.to))throw Error('Escolha uma entrada e uma saída.')
+ const seen=new Set(),active=new Set()
+ function walk(id,type){
+   const n=c.graph.find(x=>x.id===id)
+   if(!n||active.has(id)||n.key==='from')throw Error('Fio desconectado ou ciclo no fluxo.')
+   if(n.key==='to')return
    if((ports[n.key]||'field')!==type)throw Error('Entrada incompatível com '+ops[n.key]+'.')
-   type=['bars','audio'].includes(n.key)?'final':'field'
-   steps.push(n.key)
+   if(seen.has(id))return
+   if(n.ref&&!project.items.some(x=>x.id===n.ref&&x.kind==='field'))throw Error('Segundo campo ausente.')
+   if(n.key==='if'&&(!n.other||n.other===n.next))throw Error('Conecte os dois caminhos da condição a destinos diferentes.')
+   if(n.key==='call'&&!project.functions?.some(f=>f.name===n.arg))throw Error('Escolha uma função existente.')
+   if(['set','get'].includes(n.key)&&!n.arg?.trim())throw Error('Nomeie a variável.')
+   if(n.key==='pdf'&&!globalThis.EZlabel)throw Error('Motor PDF não instalado · veja o README.')
+   active.add(id)
+   walk(n.next,['bars','audio','pdf'].includes(n.key)?'final':'field')
+   if(n.key==='if')walk(n.other,'field')
+   active.delete(id);seen.add(id)
  }
- if(!steps.length||steps.length+2!==c.graph.length)throw Error('Conecte todas as operações em sequência.')
- return steps
+ walk(c.graph.find(x=>x.key==='from').next,src.kind)
+ if(!seen.size||seen.size+2!==c.graph.length)throw Error('Conecte todos os nós à saída.')
+ return c.graph
 }
 function graphEditor(c){
  init(c)
@@ -442,34 +635,43 @@ function graphEditor(c){
  toolbar.append(note)
  const board=document.createElement('div'),plane=document.createElement('div')
  board.id='board';plane.id='plane';board.append(plane);flow.append(toolbar,board)
+ let scale=1
+ function graphZoom(factor){
+   const old=scale
+   scale=Math.max(0.3,Math.min(1.8,old*factor))
+   const px=board.clientWidth/2,py=board.clientHeight/2
+   plane.style.zoom=scale
+   board.scrollLeft=(board.scrollLeft+px)*scale/old-px;board.scrollTop=(board.scrollTop+py)*scale/old-py
+ }
+ btn(toolbar,'−',()=>graphZoom(1/1.2));btn(toolbar,'+',()=>graphZoom(1.2))
+ board.onwheel=e=>{if(e.ctrlKey){e.preventDefault();graphZoom(e.deltaY>0?1/1.2:1.2)}}
  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg')
  plane.append(svg)
  function paint(){
    plane.style.width=Math.max(...c.graph.map(x=>x.x+220))+'px'
-   plane.style.height=Math.max(...c.graph.map(x=>x.y+125))+'px'
+   plane.style.height=Math.max(...c.graph.map(x=>x.y+192))+'px'
    svg.replaceChildren()
-   for(const n of c.graph){
-     const dest=c.graph.find(x=>x.id===n.next)
+   for(const n of c.graph)for(const side of n.key==='if'?['next','other']:['next']){
+     const dest=c.graph.find(x=>x.id===n[side])
      if(!dest)continue
      const path=document.createElementNS(svg.namespaceURI,'path')
-     path.setAttribute('d',curve([n.x+180,n.y+59],[dest.x,dest.y+59]))
-     path.onclick=()=>{n.next=0;change()}
+     path.setAttribute('d',curve([n.x+180,n.y+(side==='other'?105:53)],[dest.x,dest.y+53]))
+     path.dataset.link=n.id+'-'+dest.id;if(side==='other')path.style.stroke='#fa8585';path.onclick=()=>{n[side]=0;change()}
      svg.append(path)
    }
  }
- let pending=null
- function port(el,n,output){
+ let pending=null,sideName
+ function port(el,n,output,side='next'){
    const pin=btn(el,'',()=>{
      if(output){
-       pending=n;note.textContent='Agora clique na entrada do próximo nó.'
+       pending=n;sideName=side;note.textContent='Agora clique na entrada do próximo nó.'
        plane.querySelectorAll('.armed').forEach(x=>x.classList.remove('armed'));pin.classList.add('armed')
      }else if(pending&&pending!==n){
-       for(const x of c.graph)if(x.next===n.id)x.next=0
-       pending.next=n.id;change()
+       pending[sideName]=n.id;change()
      }
    })
    pin.className='pin '+(output?'right':'left')
-   pin.title=output?'Saída':'Entrada'
+   if(side==='other')pin.classList.add('other');pin.title=output?'Saída':'Entrada'
  }
  for(const n of c.graph){
    const el=document.createElement('div'),head=document.createElement('div'),s=document.createElement('select')
@@ -487,18 +689,44 @@ function graphEditor(c){
      for(const [k,name] of Object.entries(ops))s.add(new Option(name,k))
      s.value=n.key
      btn(el,'×',()=>{
-       for(const a of c.graph)if(a.next===n.id)a.next=n.next
+       for(const a of c.graph){if(a.next===n.id)a.next=n.next;if(a.other===n.id)a.other=n.next}
        c.graph=c.graph.filter(x=>x!==n);change()
      }).className='remove'
    }
-   s.onchange=()=>{if(endpoint)c[n.key]=Number(s.value);else n.key=s.value;change()}
+   s.onchange=()=>{if(endpoint)c[n.key]=Number(s.value);else {n.key=s.value;n.ref=0;n.arg='';if(n.key==='if')n.other=n.next;else delete n.other}change()}
    if(n.key!=='from')port(el,n,false)
    if(n.key!=='to')port(el,n,true)
+   el.dataset.id=n.id;el.dataset.button=c.id
+   if(argNames[n.key]){
+     const param=document.createElement(n.key==='call'?'select':'input')
+     if(n.key==='call'){
+       param.add(new Option('Escolha função',''))
+       for(const f of p.functions)param.add(new Option(f.name,f.name))
+     }
+     param.placeholder=argNames[n.key];param.title=argNames[n.key];param.value=n.arg||''
+     param.onchange=()=>{n.arg=param.value;change()}
+     el.append(param)
+     if(['if','times','divide','minus','plus','join'].includes(n.key)){
+       const ref=document.createElement('select')
+       ref.add(new Option('Valor acima',0))
+       for(const field of p.items.filter(x=>x.kind==='field'))ref.add(new Option(field.label,field.id))
+       ref.value=n.ref||0;ref.onchange=()=>{n.ref=Number(ref.value);change()}
+       param.disabled=!!n.ref;el.append(ref)
+     }
+   }
+   if(n.key==='if'){
+     port(el,n,true,'other')
+     head.textContent='SE ≥  ·  SIM / NÃO'
+   }
+   const memo=document.createElement('input')
+   memo.className='memo';memo.placeholder='Comentário';memo.value=n.memo||''
+   memo.onchange=()=>{n.memo=memo.value;dirty=true;checkpoint()}
+   el.append(memo)
    head.onpointerdown=e=>{
      head.setPointerCapture(e.pointerId)
-     const x=e.clientX-n.x,y=e.clientY-n.y
+     const x=e.clientX/scale-n.x,y=e.clientY/scale-n.y
      head.onpointermove=m=>{
-       n.x=Math.max(12,Math.min(11800,m.clientX-x));n.y=Math.max(8,Math.min(1600,m.clientY-y))
+       n.x=Math.max(12,Math.min(11800,m.clientX/scale-x));n.y=Math.max(8,Math.min(1600,m.clientY/scale-y))
        place();paint();dirty=true;msg('Alterações não salvas')
      }
      head.onlostpointercapture=()=>{head.onpointermove=null;checkpoint()}
@@ -525,13 +753,276 @@ $('redo').onclick=()=>travel(1)
 function template(op){
  const q=example(false)
  q.name=q.items[0].label=ops[op]
- Object.assign(q.items[1],{kind:ports[op]||'field',label:ports[op]==='folder'?'Pasta do projeto':ports[op]?'Arquivo':op==='db'?'Porta':'Conteúdo',hint:op==='db'?'3306':''})
+ Object.assign(q.items[1],{kind:ports[op]||'field',label:ports[op]==='folder'?'Pasta do projeto':ports[op]?'Arquivo':op==='db'?'Porta':'Conteúdo',hint:op==='db'?'3306':op==='sonar'?'RT60 e dimensões · 0.6 5 4 3':''})
  Object.assign(q.items[2],{label:'Processar',op})
  loadProject(q,3)
 }
-for(const op of ['site','bot','hash','audio','db','json'])btn($('examples'),ops[op],()=>template(op))
+for(const op of ['site','bot','hash','audio','db','json','sonar'])btn($('examples'),ops[op],()=>template(op))
 
 
-window.onbeforeunload=e=>{if(dirty){e.preventDefault();e.returnValue=true}}
+const argNames={times:'Multiplicador',divide:'Divisor',minus:'Subtrair',plus:'Somar',join:'Sufixo',repeat:'Vezes',set:'Nome · @global',get:'Nome · @global',if:'Se ≥',call:'Função'}
+const fnKeys=['trim','upper','lower','count','json','url','plus','minus','times','divide','join','repeat']
+const registry=[
+ ['Synapse',Object.keys(ops).filter(k=>!['hash','bars','site','bot','db','audio','sonar','pdf','read'].includes(k)),'Processamento local',''],
+ ['Arquivos',['read'],'Arquivo escolhido',''],
+ ['EZlabel',['bars','pdf'],'PDF escolhido · motor PDF opcional','pdf-lib, pdfjs-dist, qrcode'],
+ ['EZhost',['site'],'Inspeção de pasta',''],
+ ['EZbot',['bot'],'Inspeção de pasta',''],
+ ['EZmysql',['db'],'Gerar URL local',''],
+ ['EZguard',['hash'],'Arquivo escolhido','Web Crypto'],
+ ['EZvoice',['audio'],'Arquivo escolhido','Web Audio'],
+ ['Sonar',['sonar'],'RT60 e dimensões',''],
+ ['Captura',[],'Câmera ou tela com permissão','MediaDevices'],
+ ['Atalhos',[],'Somente na página ativa','']
+].map(([name,keys,permissions,deps])=>({name,keys,permissions,dependencies:deps?deps.split(', '):[],platforms:['web','desktop'],components:name==='Captura'?['camera','screen']:name==='Atalhos'?['button']:name==='Synapse'?Object.keys(kinds).filter(k=>!['camera','screen'].includes(k)):[]}))
+function logLine(t){
+ const el=document.createElement('div');el.textContent=new Date().toLocaleTimeString()+'  '+t
+ const log=$('log');log.prepend(el)
+ if(log.children.length>100)log.lastChild.remove()
+}
+function trace(id,node,key,next){
+ logLine('Botão '+id+' · '+(ops[key]||key)+' → '+next)
+ document.querySelectorAll('#plane .node').forEach(el=>el.classList.toggle('ran',el.dataset.id===String(node)&&el.dataset.button===String(id)))
+ $('plane')?.querySelectorAll('path').forEach(el=>{if(el.dataset.link===node+'-'+next)el.classList.add('ran')})
+}
+function dialog(title){
+ const d=$('modal');d.replaceChildren()
+ btn(d,'×',()=>d.close()).className='close'
+ const h=document.createElement('h2');h.textContent=title;d.append(h)
+ if(!d.open)d.showModal()
+ return d
+}
+function catalog(){
+ const d=dialog('Biblioteca de módulos')
+ for(const mod of registry){
+   const row=document.createElement('div');row.className='module'
+   const title=document.createElement('b');title.textContent=mod.name
+   const desc=document.createElement('small');desc.textContent=[mod.permissions,...mod.dependencies].join(' · ')
+   row.append(title,desc)
+   for(const k of mod.keys)btn(row,ops[k],()=>{
+     d.close()
+     const b=p.items.find(x=>x.id===sel&&x.kind==='button')
+     if(!b||live){msg('Selecione um botão no editor.');return}
+     const chooser=$('flow').querySelector('select');chooser.value=k;$('flow').querySelector('button').click()
+   })
+   for(const k of mod.components)btn(row,kinds[k],()=>{d.close();$('add').children[Object.keys(kinds).indexOf(k)].click()})
+   d.append(row)
+ }
+ btn(d,'Exportar manifestos',()=>download('json',JSON.stringify(registry,null,2)))
+ btn(d,'Desenvolver módulo',functionsPanel)
+}
+function validFn(f){
+ return f&&typeof f.name==='string'&&f.name.trim()&&f.name.length<=48&&Array.isArray(f.steps)&&f.steps.length>0&&f.steps.length<=16&&f.steps.every(x=>x&&fnKeys.includes(x.key)&&typeof x.arg==='string'&&x.arg.length<=1000)
+}
+function functionsPanel(){
+ const d=dialog('Funções reutilizáveis')
+ const name=document.createElement('input'),rows=document.createElement('div'),err=document.createElement('p')
+ name.placeholder='Nome da função';name.maxLength=48
+ d.append(name,rows)
+ function row(step={key:'trim',arg:''}){
+   if(rows.children.length>=16)return
+   const group=document.createElement('div'),op=document.createElement('select'),arg=document.createElement('input')
+   group.className='row'
+   for(const k of fnKeys)op.add(new Option(ops[k],k))
+   op.value=step.key;arg.value=step.arg;arg.placeholder='Parâmetro'
+   group.append(op,arg);btn(group,'×',()=>group.remove());rows.append(group)
+ }
+ row()
+ btn(d,'+ Etapa',()=>row())
+ function save(f){
+   if(!validFn(f)){err.textContent='Informe nome e 1 a 16 etapas válidas.';return}
+   const idx=p.functions.findIndex(x=>x.name===f.name)
+   if(idx!==-1&&!confirm('Substituir função existente?'))return
+   if(idx<0&&p.functions.length>=50)return
+   p.functions[idx<0?p.functions.length:idx]=f
+   change();functionsPanel()
+ }
+ btn(d,'Salvar função',()=>save({name:name.value.trim(),steps:Array.from(rows.children,r=>({key:r.children[0].value,arg:r.children[1].value}))})).className='gold'
+ const file=document.createElement('input');file.type='file';file.accept='.synmod'
+ file.onchange=async()=>{try{save(JSON.parse(await file.files[0].text()))}catch{err.textContent='Módulo inválido.'}}
+ d.append(err,'Importar .synmod ',file)
+ for(const f of p.functions){
+   const g=document.createElement('div');g.className='module'
+   btn(g,f.name,()=>{name.value=f.name;rows.replaceChildren();f.steps.forEach(row)})
+   btn(g,'Exportar',()=>download('synmod',JSON.stringify(f)))
+   btn(g,'Excluir',()=>{p.functions=p.functions.filter(x=>x!==f);change();functionsPanel()})
+   d.append(g)
+ }
+}
+function layout(c,i){
+ if(!c.layout)c.layout={x:32,y:24+i*104,w:736}
+ return c.layout
+}
+function positionCanvas(){
+ const card=$('stage').querySelector('article')
+ if(!card)return
+ card.style.zoom=$('zoom').value/100
+ card.style.width=$('device').value+'px'
+ if(!p.free||live)return
+ const snap=v=>Math.round(v/8)*8
+ Array.from(card.children).forEach((el,i)=>{
+   const c=p.items[i],a=layout(c,i)
+   el.onpointerdown=e=>{
+     if(e.button!==0)return
+     const rect=card.getBoundingClientRect(),x=e.clientX,y=e.clientY,base={...a}
+     const resize=e.clientX>el.getBoundingClientRect().right-16
+     el.setPointerCapture(e.pointerId)
+     let moved=false
+     el.onpointermove=m=>{
+       const dx=m.clientX-x,dy=m.clientY-y
+       if(!moved&&Math.abs(dx)+Math.abs(dy)<4)return
+       moved=true
+       const units=dx*800/rect.width
+       if(resize)a.w=Math.max(64,Math.min(800-a.x,snap(base.w+units)))
+       else{
+         a.x=Math.max(0,Math.min(800-a.w,snap(base.x+units)))
+         a.y=Math.max(0,Math.min(60000,snap(base.y+dy*100/$('zoom').value)))
+       }
+       Object.assign(el.style,{left:a.x/8+'%',top:a.y+'px',width:a.w/8+'%'})
+     }
+     el.onlostpointercapture=()=>{el.onpointermove=null;if(moved){sel=c.id;change()}}
+   }
+ })
+}
+function inspect(c,i,ins){
+ const grid=document.createElement('div');grid.className='props';ins.append(grid)
+ function field(obj,key,title,type,def,min,max){
+   const l=document.createElement('label'),input=document.createElement('input')
+   l.textContent=title;input.type=type;input.value=obj[key]??def
+   if(min!=null){input.min=min;input.max=max}
+   input.onchange=()=>{
+     obj[key]=type==='number'?Math.max(min,Math.min(max,Number(input.value))):input.value
+     change()
+   }
+   l.append(input);grid.append(l)
+ }
+ if(p.free){
+   const a=layout(c,i)
+   field(a,'x','X','number',0,0,800-a.w);field(a,'y','Y','number',0,0,60000);field(a,'w','Largura','number',200,64,800-a.x)
+ }
+ field(c,'font','Fonte (px)','number',14,8,96);field(c,'radius','Raio','number',8,0,70)
+ field(c,'color','Texto','color','#ffffff');field(c,'bg','Fundo','color','#24242a');field(c,'border','Borda','color','#393941')
+ const family=document.createElement('select')
+ for(const value of ['system-ui','Arial','Georgia','monospace','Verdana'])family.add(new Option(value,value))
+ family.value=c.family||'system-ui';family.onchange=()=>{c.family=family.value;change()};ins.append(family)
+ if(c.kind==='button'){
+   field(c,'hotkey','Alt + tecla','text','')
+   const event=document.createElement('select')
+   for(const [id,t] of [['click','Ao clicar'],['input','Ao editar a entrada']])event.add(new Option(t,id))
+   event.value=c.event||'click';event.onchange=()=>{c.event=event.value;change()};ins.append(event)
+ }
+ if(c.kind==='image'){
+   const f=document.createElement('input');f.type='file';f.accept='image/png,image/jpeg,image/webp'
+   f.onchange=()=>{
+     const file=f.files[0];if(!file||file.size>2000000||!['image/png','image/jpeg','image/webp'].includes(file.type))return msg('Use PNG, JPEG ou WebP até 2 MB.')
+     const r=new FileReader();r.onload=()=>{if(p.items.includes(c)){c.data=r.result;change()}};r.readAsDataURL(file)
+   }
+   ins.append(f)
+ }
+}
+
+const sessions=[]
+let current=-1
+function stash(){
+ if(current>=0)sessions[current]={p,sel,dirty,historyList,cursor,device:$('device').value}
+}
+function switchTab(i){
+ stash();current=i
+ const state=sessions[i]
+ ;({p,sel,dirty,historyList,cursor}=state)
+ $('name').value=p.name;$('device').value=state.device
+ pick(sel)
+}
+function tabs(){
+ const t=$('projects');t.replaceChildren()
+ sessions.forEach((state,i)=>{
+   const b=btn(t,((i===current?dirty:state.dirty)?'• ':'')+(state.p.name||'Sem título'),()=>switchTab(i))
+   b.classList.toggle('current',i===current)
+ })
+ if(sessions.length>1)btn(t,'×',()=>{
+   if(dirty&&!confirm('Fechar sem salvar?'))return
+   sessions.splice(current,1);current=-1;switchTab(sessions.length-1)
+ })
+}
+function serve(project,execute){
+ const http=require('node:http')
+ const buttons=project.items.filter(c=>c.kind==='button')
+ const server=http.createServer(async(req,res)=>{
+   const send=(status,o)=>{res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});res.end(JSON.stringify(o))}
+   if(req.headers.origin||req.headers.host!=='127.0.0.1:'+server.address().port)return send(403,{error:'Apenas clientes locais'})
+   if(req.method==='GET'&&req.url==='/')return send(200,{routes:buttons.map(b=>({post:'/run/'+b.id,name:b.label,input:b.from})),fields:project.items.filter(c=>c.kind==='field').map(c=>({id:c.id,name:c.label}))})
+   const action=buttons.find(b=>req.url==='/run/'+b.id)
+   if(!action||req.method!=='POST')return send(404,{error:'Rota desconhecida'})
+   if(req.headers['content-type']?.split(';')[0]!=='application/json')return send(415,{error:'Envie JSON'})
+   try{
+     const chunks=[];let length=0
+     for await(const part of req){length+=part.length;if(length>65536)return send(413,{error:'Máximo de 64 KB'});chunks.push(part)}
+     const fields=JSON.parse(Buffer.concat(chunks).toString('utf8'))
+     if(!fields||Array.isArray(fields)||typeof fields!=='object')throw Error('Envie um objeto por ID de campo.')
+     const result=await execute(project,{action,fields})
+     send(200,{result})
+   }catch(e){send(400,{error:e.message})}
+ })
+ server.listen(Number(process.env.PORT||8787),'127.0.0.1',()=>console.log('http://127.0.0.1:'+server.address().port))
+}
+function backend(q){
+ const data=executable(q)
+ if(!data.items.some(c=>c.kind==='button'))throw Error('Adicione um botão para criar uma rota.')
+ if(data.items.some(c=>c.steps?.some(n=>ports[n.key]||n.key==='bars')))throw Error('API aceita apenas fluxos de texto e números.')
+ const source=runtime.toString()
+ return "'use strict'\n;("+serve.toString()+')(JSON.parse('+JSON.stringify(JSON.stringify(data))+'),'+source+')'
+}
+$('api').onclick=()=>{
+ if(!ready())return
+ try{download('cjs',backend(p));msg('Inicie com node e consulte GET / em 127.0.0.1:8787.')}catch(e){msg(e.message)}
+}
+
+function hub(){
+ const d=dialog('Novo projeto')
+ function option(label,desc,action){
+   const b=btn(d,label,()=>{d.close();action()})
+   const small=document.createElement('small');small.textContent=desc;b.className='choice';b.append(small)
+ }
+ option('Aplicativo','Canvas livre · grade de 8 px',()=>loadProject({version:2,name:'Aplicativo',items:[],free:true}))
+ option('Site','Página responsiva com abas',()=>loadProject({version:2,name:'Meu site',items:[{id:1,kind:'title',label:'Meu site'},{id:2,kind:'tabs',label:'Início;Boas-vindas!\nSobre;Conheça o projeto.'}]}))
+ option('Celular','Prévia web em 360 px',()=>{loadProject(example(false),3);$('device').value=360;canvas()})
+ option('Automação local','Atualizar texto ao digitar',()=>{template('upper');p.items[2].event='input';change()})
+ option('Backend','API local em Node.js · exporte em API',()=>{template('upper');p.name='Servidor local';$('name').value=p.name;change()})
+ option('Função','Montar e exportar um .synmod',()=>{template('trim');functionsPanel()})
+ option('Condição','Teste de nota com dois caminhos',()=>{
+   const q=example(false),b=q.items[2];q.name=q.items[0].label='Resultado da prova'
+   q.items[1].label='Nota';q.items[1].hint='Ex. 7';b.label='Verificar';init(b)
+   Object.assign(b.graph[1],{key:'if',arg:'6',next:4,other:5})
+   Object.assign(b.graph[2],{x:705,y:100})
+   b.graph.push({id:4,key:'join',arg:' · Aprovado',x:480,y:12,next:3},{id:5,key:'join',arg:' · Recuperação',x:480,y:180,next:3})
+   loadProject(q,3)
+ })
+ option('Sonar','Estimar absorção acústica',()=>template('sonar'))
+ option('Em branco','Layout em coluna',()=>loadProject({version:2,name:'Meu projeto',items:[]}))
+}
+$('fresh').onclick=hub
+$('modules').onclick=catalog
+$('func').onclick=functionsPanel
+$('device').onchange=canvas
+$('zoom').onchange=canvas
+$('free').onclick=()=>{p.free=!p.free;if(p.free){p.items.forEach(layout);$('device').value='768'}change()}
+$('logs').onclick=()=>{$('log').hidden=!$('log').hidden}
+$('focus').onclick=()=>document.body.classList.toggle('focused')
+$('stage').onpointerdown=e=>{
+ if(![0,1].includes(e.button)||e.target!==$('stage'))return
+ const el=e.target,x=e.clientX+el.scrollLeft,y=e.clientY+el.scrollTop
+ el.setPointerCapture(e.pointerId)
+ el.onpointermove=m=>{el.scrollLeft=x-m.clientX;el.scrollTop=y-m.clientY}
+ el.onlostpointercapture=()=>el.onpointermove=null
+}
+document.addEventListener('keydown',e=>{
+ if($('modal').open||e.target.matches('input,textarea,select'))return
+ if(e.ctrlKey&&['z','y','s'].includes(e.key)){
+   e.preventDefault()
+   if(e.key==='s')$('save').click();else travel(e.key==='z'?-1:1)
+ }
+})
+
+window.onbeforeunload=e=>{if(dirty||sessions.some((s,i)=>i!==current&&s.dirty)){e.preventDefault();e.returnValue=true}}
 loadProject(example(false),3)
 </script></html>

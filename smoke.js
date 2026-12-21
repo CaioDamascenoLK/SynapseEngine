@@ -42,6 +42,37 @@ async function smoke(){
  pins[0].querySelector('.right').click();pins[1].querySelector('.left').click()
  ok(ready(),'connect')
  dirty=false;loadProject(example(false),3)
+ $('fresh').click()
+ Array.from($('modal').querySelectorAll('.choice')).find(b=>b.textContent.startsWith('Condição')).click()
+ await test('8','8 · Aprovado')
+ await test('4','4 · Recuperação')
+ const prev=current
+ template('times')
+ const b=p.items[2],n=b.graph[1]
+ n.ref=5
+ p.items.push({id:5,kind:'field',label:'Segundo valor'})
+ $('run').click()
+ const inputs=$('stage').querySelectorAll('input')
+ inputs[0].value=6;inputs[1].value=7
+ $('stage').querySelector('button').click()
+ await new Promise(resolve=>setTimeout(resolve,40))
+ ok($('stage').querySelector('output').textContent==='42','second field')
+ $('design').click()
+ n.ref=0;n.key='call';n.arg='triplo'
+ p.functions.push({name:'triplo',steps:[{key:'times',arg:'3'}]})
+ await test('4','12')
+ ok(validate(JSON.parse(JSON.stringify(p))),'roundtrip v2')
+ n.next=2;ok(!ready(),'cycle');n.next=3
+ $('free').click()
+ ok(p.items.every(x=>x.layout)&&$('stage').querySelector('.free'),'free')
+ switchTab(prev);await test('5','5 · Recuperação')
+ template('sonar');await test('0.6 5 4 3','60.00 m³ · 94.00 m² · α ≈ 0.171')
+ template('trim');p.items[0].label='</scr'+'ipt><img src=x onerror=alert(1)>'
+ await test(' xyz ','xyz')
+ template('upper')
+ const source=backend(p)
+ const report=document.createElement('pre');report.id='api-source'
+ report.textContent=encodeURIComponent(source);document.body.append(report)
  document.title='PASS'
 }
 window.onerror=m=>document.title='FAIL '+m

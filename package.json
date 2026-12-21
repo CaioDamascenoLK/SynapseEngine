@@ -1,0 +1,19 @@
+{
+  "name": "synapse-studio",
+  "version": "0.2.0",
+  "private": true,
+  "scripts": {
+    "test": "node test.cjs",
+    "stage": "node stage.cjs",
+    "start": "node stage.cjs && node modules/host.cjs dist",
+    "pdf": "esbuild modules/ezlabel/entry.mjs --bundle --platform=browser --target=es2022 --outfile=modules/labels.bundle.js"
+  },
+  "dependencies": {
+    "pdf-lib": "1.17.1",
+    "pdfjs-dist": "4.10.38",
+    "qrcode": "1.5.4"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.12"
+  }
+}
