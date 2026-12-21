@@ -1,4 +1,4 @@
-name: Synapse Studio 3
+name: Synapse Studio 3.1
 on:
   push:
     branches: [main]
@@ -20,7 +20,7 @@ jobs:
         run: build.cmd
       - uses: actions/upload-artifact@v4
         with:
-          name: SynapseStudio-3.0.0-Windows-portatil
+          name: SynapseStudio-3.1.0-Windows-portatil
           path: native/out/
           if-no-files-found: error
       - name: Prepare example
@@ -44,7 +44,7 @@ jobs:
           Get-FileHash installer/*.exe
       - uses: actions/upload-artifact@v4
         with:
-          name: SynapseStudio-3.0.0-Setup
+          name: SynapseStudio-3.1.0-Setup
           path: native/installer/*.exe
           if-no-files-found: error
   android:

@@ -18,14 +18,14 @@ public static class UI {
   if(hex==null||!System.Text.RegularExpressions.Regex.IsMatch(hex,"^#[0-9a-fA-F]{6}$"))hex=fallback;
   return new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex));
  }
- public const string Gold="#FFBC27",Base="#101116",Panel="#191B22",Soft="#272B35",Muted="#9BA5BA",Ink="#EBEFF6",Mint="#68DCB7";
+ public const string Gold="#FFBD31",Base="#121315",Panel="#1E2023",Soft="#2B2E32",Muted="#A0A5AE",Ink="#E9EAED",Mint="#66D6AE";
  public static void Theme(){
   // Constant WPF control templates. Project strings are never parsed as XAML.
   var r=(ResourceDictionary)XamlReader.Parse(@"<ResourceDictionary xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml'>
    <Style TargetType='Button'><Setter Property='Template'><Setter.Value><ControlTemplate TargetType='Button'>
    <Border x:Name='B' Background='{TemplateBinding Background}' CornerRadius='5' BorderThickness='1' BorderBrush='{TemplateBinding BorderBrush}' Padding='{TemplateBinding Padding}'>
    <ContentPresenter HorizontalAlignment='{TemplateBinding HorizontalContentAlignment}' VerticalAlignment='Center'/></Border>
-   <ControlTemplate.Triggers><Trigger Property='IsMouseOver' Value='True'><Setter TargetName='B' Property='BorderBrush' Value='#FFBC27'/></Trigger>
+   <ControlTemplate.Triggers><Trigger Property='IsMouseOver' Value='True'><Setter TargetName='B' Property='BorderBrush' Value='#AD8841'/></Trigger>
    <Trigger Property='IsPressed' Value='True'><Setter TargetName='B' Property='Opacity' Value='.65'/></Trigger>
    <Trigger Property='IsKeyboardFocused' Value='True'><Setter TargetName='B' Property='BorderBrush' Value='White'/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>
    <Style TargetType='ComboBox'>
@@ -76,10 +76,12 @@ public static class UI {
   return new Border{Background=C(bg),Child=child,Padding=new Thickness(pad)};
  }
  public static void At(Canvas canvas,UIElement el,double x,double y){canvas.Children.Add(el);Canvas.SetLeft(el,x);Canvas.SetTop(el,y);}
+ static readonly System.Runtime.CompilerServices.ConditionalWeakTable<string,BitmapImage> cache=new System.Runtime.CompilerServices.ConditionalWeakTable<string,BitmapImage>();
  public static BitmapImage ImageFrom(string data){
   if(string.IsNullOrEmpty(data)||!data.StartsWith("data:image/")||!data.Contains(";base64,"))return null;
+  BitmapImage ready;if(cache.TryGetValue(data,out ready))return ready;
   using(var s=new MemoryStream(Convert.FromBase64String(data.Substring(data.IndexOf(',')+1)))){
-   var b=new BitmapImage();b.BeginInit();b.CacheOption=BitmapCacheOption.OnLoad;b.DecodePixelWidth=960;b.StreamSource=s;b.EndInit();b.Freeze();return b;
+   var b=new BitmapImage();b.BeginInit();b.CacheOption=BitmapCacheOption.OnLoad;b.DecodePixelWidth=960;b.StreamSource=s;b.EndInit();b.Freeze();cache.Add(data,b);return b;
   }
  }
  public static Window Shell(string title,int w,int h){
@@ -94,30 +96,40 @@ public class Viewer {
  public Dictionary<int,Border> Parts=new Dictionary<int,Border>();
  public Dictionary<int,Button> Buttons=new Dictionary<int,Button>();
  public Action<string> Log;
- public Viewer(Project p,bool design){
+ public Viewer(Project p,bool design,int device=0){
   P=p;Logic=new Engine(p);
-  Surface=new Canvas{Width=800,Height=Math.Max(500,p.items.Select(x=>x.layout.y+x.layout.h+36).DefaultIfEmpty().Max()),Background=UI.C(p.background,UI.Panel)};
+  Surface=new Canvas{Width=p.W(device),Height=p.H(device)>0?p.H(device):Math.Max(500,p.items.Select(i=>i.Pos(device).Bottom()+36).DefaultIfEmpty().Max()),ClipToBounds=!design,Background=UI.C(p.background,UI.Panel)};
   foreach(var c in p.items){
-   var el=Part(c,design);el.IsHitTestVisible=!design;Parts.Add(c.id,el);UI.At(Surface,el,c.layout.x,c.layout.y);
+   var a=c.Pos(device);var el=Part(c,design,a,device);el.IsHitTestVisible=!design;el.Opacity=c.opacity;Parts.Add(c.id,el);if(!c.hidden)UI.At(Surface,el,a.x,a.y);
   }
  }
- Border Part(Item c,bool design){
-  var border=new Border{Width=c.layout.w,Height=c.layout.h,Background=UI.C(c.bg,c.kind=="out"?UI.Soft:P.background??UI.Panel),BorderBrush=UI.C(c.border,c.bg??P.background??UI.Panel),BorderThickness=new Thickness(c.border==null?0:1),CornerRadius=new CornerRadius(Math.Min(80,Math.Max(0,c.radius??6))),ClipToBounds=true};
-  var txt=UI.T(c.label,Math.Max(8,Math.Min(120,c.font??(c.kind=="title"?28:16))),c.color??(c.kind=="out"?UI.Gold:UI.Ink),c.kind=="title");
-  if(c.family=="Georgia"||c.family=="Arial"||c.family=="Verdana"||c.family=="monospace")txt.FontFamily=new FontFamily(c.family=="monospace"?"Consolas":c.family);
+ Border Part(Item c,bool design,Box a,int device){
+  var border=new Border{Width=a.w,Height=a.h,Background=c.bg==null&&c.kind!="out"?(Brush)Brushes.Transparent:UI.C(c.bg,UI.Soft),BorderBrush=UI.C(c.border,c.bg??P.background??UI.Panel),BorderThickness=new Thickness(c.border==null?0:c.stroke),CornerRadius=new CornerRadius(Math.Min(80,Math.Max(0,c.radius??6))),ClipToBounds=true};
+  var txt=UI.T(c.label,Math.Max(8,Math.Min(120,c.Font(device))),c.color??(c.kind=="out"?UI.Gold:UI.Ink),c.kind=="title");
+  if(c.family=="Segoe UI Light"||c.family=="Segoe UI Black"||c.family=="Consolas"||c.family=="Times New Roman"||c.family=="Georgia"||c.family=="Arial"||c.family=="Verdana"||c.family=="monospace")txt.FontFamily=new FontFamily(c.family=="monospace"?"Consolas":c.family);
   txt.TextWrapping=TextWrapping.Wrap;
+  txt.TextAlignment=c.align=="center"?TextAlignment.Center:c.align=="right"?TextAlignment.Right:TextAlignment.Left;
+  txt.FontWeight=c.bold?FontWeights.Bold:c.kind=="title"?FontWeights.SemiBold:FontWeights.Normal;
+  txt.FontStyle=c.italic?FontStyles.Italic:FontStyles.Normal;
   border.Child=txt;
+  if(c.kind=="ellipse"){border.CornerRadius=new CornerRadius(20000);border.Child=null;}
+  if(c.kind=="rect")border.Child=null;
+  if(c.kind=="link"){
+   txt.TextDecorations=TextDecorations.Underline;border.Cursor=Cursors.Hand;
+   if(!design)border.MouseLeftButtonUp+=(s,e)=>{Uri dest;if(Uri.TryCreate(c.href,UriKind.Absolute,out dest)&&dest.Scheme==Uri.UriSchemeHttps&&MessageBox.Show("Abrir "+dest+"?","Link",MessageBoxButton.YesNo)==MessageBoxResult.Yes)System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(dest.AbsoluteUri){UseShellExecute=true});};
+  }
   if(c.kind=="field"){
-   var dock=new DockPanel();var label=UI.T(c.label,12,c.color??UI.Muted);DockPanel.SetDock(label,Dock.Top);dock.Children.Add(label);
-   var t=UI.Input("");t.ToolTip=c.hint;t.FontSize=txt.FontSize;Values[c.id]="";
+   var dock=new DockPanel();var label=UI.T(c.label,12,c.color??UI.Muted);label.FontFamily=txt.FontFamily;label.FontStyle=txt.FontStyle;label.FontWeight=txt.FontWeight;DockPanel.SetDock(label,Dock.Top);dock.Children.Add(label);
+   var t=UI.Input("");t.ToolTip=c.hint;t.FontSize=txt.FontSize;t.FontFamily=txt.FontFamily;t.TextAlignment=txt.TextAlignment;Values[c.id]="";
    t.TextChanged+=(s,e)=>{Values[c.id]=t.Text;foreach(var b in P.items.Where(b=>b.kind=="button"&&b.from==c.id&&b.@event=="input"))Execute(b);};
    dock.Children.Add(t);border.Child=dock;
   }else if(c.kind=="file"){
    Values[c.id]="";
    Button b=null;b=UI.B(c.label,()=>{var d=new OpenFileDialog();if(d.ShowDialog()==true){Values[c.id]=d.FileName;b.Content=Path.GetFileName(d.FileName);}});border.Child=b;
   }else if(c.kind=="button"){
-   var b=UI.B(c.label,()=>Execute(c),true);b.FontSize=txt.FontSize;b.FontFamily=txt.FontFamily;
-   b.Background=UI.C(c.bg,UI.Gold);b.Foreground=UI.C(c.color,UI.Base);Buttons[c.id]=b;border.Child=b;
+   var b=UI.B(c.label,()=>Execute(c),true);b.FontSize=txt.FontSize;b.FontFamily=txt.FontFamily;b.FontStyle=txt.FontStyle;b.FontWeight=c.bold?FontWeights.Bold:FontWeights.SemiBold;
+   b.HorizontalContentAlignment=c.align=="left"?HorizontalAlignment.Left:c.align=="right"?HorizontalAlignment.Right:HorizontalAlignment.Center;
+   b.Background=Brushes.Transparent;border.Background=UI.C(c.bg,UI.Gold);b.Margin=new Thickness(0);b.Foreground=UI.C(c.color,UI.Base);Buttons[c.id]=b;border.Child=b;
   }else if(c.kind=="image"&&c.data!=null)border.Child=new Image{Source=UI.ImageFrom(c.data),Stretch=Stretch.Uniform};
   else if(c.kind=="chart"||c.kind=="table"||c.kind=="tabs"){
    var rows=c.label.Split('\n').Take(80).Select(x=>x.Split(';')).ToList();
@@ -126,10 +138,17 @@ public class Viewer {
    foreach(var line in rows){double x;if(line.Length>1&&double.TryParse(line[1],out x))max=Math.Max(max,x);}
    foreach(var line in rows){
     if(c.kind=="table"){var g=new UniformGrid{Rows=1};foreach(var col in line)g.Children.Add(UI.T(col));panel.Children.Add(g);}
-    if(c.kind=="chart"){double n=0;if(line.Length>1)double.TryParse(line[1],out n);var bar=new Grid();bar.Children.Add(new Rectangle{Width=Math.Max(0,n/max)*c.layout.w,Fill=UI.C("#80591A"),HorizontalAlignment=HorizontalAlignment.Left});bar.Children.Add(UI.T(string.Join("   ",line)));panel.Children.Add(bar);}
+    if(c.kind=="chart"){double n=0;if(line.Length>1)double.TryParse(line[1],out n);var bar=new Grid();bar.Children.Add(new Rectangle{Width=Math.Max(0,n/max)*a.w,Fill=UI.C("#80591A"),HorizontalAlignment=HorizontalAlignment.Left});bar.Children.Add(UI.T(string.Join("   ",line)));panel.Children.Add(bar);}
     if(c.kind=="tabs")tab.Items.Add(new TabItem{Header=line[0],Content=UI.T(string.Join(" ",line.Skip(1)),14,UI.Base)});
    }
    border.Child=c.kind=="tabs"?(UIElement)tab:UI.Scroll(panel);
+  }
+  if(c.shadow=="soft"||c.shadow=="deep")border.Effect=new System.Windows.Media.Effects.DropShadowEffect{Direction=270,ShadowDepth=c.shadow=="soft"?6:14,BlurRadius=c.shadow=="soft"?18:40,Opacity=c.shadow=="soft"?.35:.55};
+  if(!design&&(c.hover!=null||c.pressed!=null)){
+   var original=border.Background;
+   Action refresh=()=>border.Background=border.IsMouseOver?(Mouse.LeftButton==MouseButtonState.Pressed&&c.pressed!=null?UI.C(c.pressed):c.hover!=null?UI.C(c.hover):original):original;
+   border.MouseEnter+=(s,e)=>refresh();border.MouseLeave+=(s,e)=>refresh();
+   border.PreviewMouseLeftButtonDown+=(s,e)=>refresh();border.PreviewMouseLeftButtonUp+=(s,e)=>refresh();
   }
   return border;
  }
@@ -150,7 +169,7 @@ public class Viewer {
  }
  public Window Open(){
   Logic.Check();
-  var win=UI.Shell(P.name,860,640);
+  var win=UI.Shell(P.name,(int)Math.Min(SystemParameters.WorkArea.Width,Surface.Width+28),(int)Math.Min(SystemParameters.WorkArea.Height,Surface.Height+50));win.Background=UI.C(P.background,UI.Panel);
   win.Content=UI.Scroll(new Viewbox{Child=Surface,Stretch=Stretch.Uniform,StretchDirection=StretchDirection.DownOnly});
   win.PreviewKeyDown+=(s,e)=>{
    if(Keyboard.Modifiers!=ModifierKeys.Alt)return;

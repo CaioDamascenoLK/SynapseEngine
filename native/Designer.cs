@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Collections.Generic;
 using System.Linq;
 using System.Windows;
 using System.Windows.Media;
@@ -17,7 +18,7 @@ public partial class Studio {
   if(multi){edit.AcceptsReturn=true;edit.TextWrapping=TextWrapping.Wrap;edit.MinHeight=72;}
   edit.LostFocus+=(s,e)=>{
    if(edit.Text==(val??""))return;
-   try{set(edit.Text);val=edit.Text;Commit(false);if(page==0||page==2)RenderDesign();if(page==1)RenderGraph();}
+   try{set(edit.Text);val=edit.Text;Commit(false);if(IsDesign)RenderDesign();if(page==1)RenderGraph();}
    catch(Exception err){Log(err.Message);edit.Text=val;}
   };
   if(!multi)edit.KeyDown+=(s,e)=>{if(e.Key==Key.Enter)Keyboard.ClearFocus();};
@@ -25,7 +26,8 @@ public partial class Studio {
  void Number(Panel p,string label,double v,double min,double max,Action<double> set){Field(p,label,Engine.F(v),s=>{double a=Engine.Num(s);if(a<min||a>max)throw new Exception(label+" · intervalo "+min+" a "+max);set(a);});}
  void ColorField(string label,string color,Action<string> set){Field(right,label,color,s=>{if(s!=""&&!System.Text.RegularExpressions.Regex.IsMatch(s,"^#[0-9a-fA-F]{6}$"))throw new Exception("Use #RRGGBB.");set(s==""?null:s);});}
  void Zoom(double factor){
-  double z=page==1?graphZoom:zoom,n=Math.Min(1.8,Math.Max(.3,z*factor));
+  frameGraph=false;
+  double z=page==1?graphZoom:zoom,n=Math.Min(1.8,Math.Max(.15,z*factor));
   double x=(viewport.HorizontalOffset+viewport.ViewportWidth/2)*n/z-viewport.ViewportWidth/2;
   double y=(viewport.VerticalOffset+viewport.ViewportHeight/2)*n/z-viewport.ViewportHeight/2;
   if(page==1)graphZoom=n;else zoom=n;Redraw();viewport.ScrollToHorizontalOffset(x);viewport.ScrollToVerticalOffset(y);
@@ -33,53 +35,6 @@ public partial class Studio {
  void ZoomTools(){
   tools.Children.Add(UI.B("−",()=>Zoom(1/1.2)));tools.Children.Add(UI.B(Math.Round(100*(page==1?graphZoom:zoom))+"%",()=>Zoom(1/(page==1?graphZoom:zoom))));tools.Children.Add(UI.B("+",()=>Zoom(1.2)));
  }
- void Remove(){
-  if(Current==null)return;
-  P.items.Remove(Current);
-  foreach(var c in P.items){if(c.from==selected)c.from=0;if(c.to==selected)c.to=0;if(c.graph!=null)foreach(var n in c.graph)if(n.@ref==selected)n.@ref=0;}
-  selected=0;Commit();
- }
- void Design(){
-  Head(left,"COMPONENTES");var library=new UniformGrid{Columns=2};left.Children.Add(library);
-  foreach(var pair in Types)library.Children.Add(UI.B("+ "+pair.Value,()=>{
-   if(P.items.Count>=500)return;
-   string k=pair.Key;string l=k=="table"?"Nome;Qtd.\nProduto;3":k=="chart"?"Janeiro;25\nFevereiro;73":k=="tabs"?"Início;Boas-vindas\nSobre;Meu projeto":pair.Value;
-   double y=P.items.Select(x=>x.layout.y+x.layout.h+16).DefaultIfEmpty(40).Max();
-   var c=P.Add(k,l,56,Math.Min(64000,y),k=="button"?248:560,k=="field"?80:new[]{"image","chart","table","tabs"}.Contains(k)?168:56);
-   if(k=="button"){c.from=P.items.Where(x=>x.kind=="field").Select(x=>x.id).LastOrDefault();c.to=P.items.Where(x=>x.kind=="out").Select(x=>x.id).LastOrDefault();}
-   selected=c.id;Commit();viewport.ScrollToBottom();
-  }));
-  Head(left,"HIERARQUIA");var search=UI.Input("");search.ToolTip="Filtrar componentes";left.Children.Add(search);
-  var list=new StackPanel();left.Children.Add(list);
-  Action refresh=()=>{list.Children.Clear();foreach(var c in P.items.Where(x=>(x.label+" "+x.kind).IndexOf(search.Text,StringComparison.OrdinalIgnoreCase)>=0)){
-   var b=UI.B(c.id+"    "+c.label.Split('\n')[0],()=>{selected=c.id;Redraw();},c.id==selected);b.HorizontalContentAlignment=HorizontalAlignment.Left;list.Children.Add(b);
-  }};refresh();search.TextChanged+=(s,e)=>refresh();
-  ZoomTools();
-  foreach(int width in new[]{800,640,360})tools.Children.Add(UI.B(width==800?"Desktop":width==640?"Tablet":"Celular",()=>{device=width;Redraw();},device==width));
-  if(page==2)tools.Children.Add(UI.B("Gerar site",()=>Export(1),true));
-  Field(right,"Projeto",P.name,s=>P.name=s);
-  ColorField("Fundo da página",P.background,s=>P.background=s??UI.Panel);
-  RenderDesign();var item=Current;if(item==null)return;
-  Head(right,"#"+item.id+"   /   "+item.kind.ToUpperInvariant());var a=item.layout;
-  Field(right,"Texto",item.label,s=>item.label=s,true);
-  if(item.kind=="field")Field(right,"Dica",item.hint,s=>item.hint=s);
-  if(item.kind=="image")right.Children.Add(UI.B("Importar imagem",()=>{
-   var d=new OpenFileDialog{Filter="Imagem|*.png;*.jpg;*.jpeg"};
-   if(d.ShowDialog()!=true)return;if(new FileInfo(d.FileName).Length>2000000)throw new Exception("Limite de 2 MB.");
-   var data="data:image/"+(Path.GetExtension(d.FileName).ToLowerInvariant()==".png"?"png":"jpeg")+";base64,"+Convert.ToBase64String(File.ReadAllBytes(d.FileName));
-   UI.ImageFrom(data);item.data=data;Commit();
-  }));
-  if(item.kind=="button"){right.Children.Add(UI.B("Editar sinapses  →",()=>{page=1;nodeId=2;Redraw();},true));Field(right,"Atalho · Alt +",item.hotkey,s=>item.hotkey=s);}
-  var dim=new UniformGrid{Columns=2};right.Children.Add(dim);
-  Number(dim,"X",a.x,0,800-a.w,v=>a.x=v);Number(dim,"Y",a.y,0,64000,v=>a.y=v);
-  Number(dim,"Largura",a.w,24,800-a.x,v=>a.w=v);Number(dim,"Altura",a.h,24,4000,v=>a.h=v);
-  Number(dim,"Fonte",item.font??(item.kind=="title"?28:16),8,96,v=>item.font=v);Number(dim,"Raio",item.radius??6,0,64,v=>item.radius=v);
-  ColorField("Texto",item.color,s=>item.color=s);ColorField("Preenchimento",item.bg,s=>item.bg=s);ColorField("Contorno",item.border,s=>item.border=s);
-  right.Children.Add(UI.B("Centralizar",()=>{a.x=(800-a.w)/2;Commit();}));
-  right.Children.Add(UI.B("Trazer à frente",()=>{P.items.Remove(item);P.items.Add(item);Commit();}));
-  right.Children.Add(UI.B("Excluir",Remove));
- }
- static double Snap(double n){return 8*Math.Round(n/8);}
  void Drag(FrameworkElement target,Canvas parent,Action<double,double> move,Action finish){
   target.Cursor=Cursors.SizeAll;
   target.MouseLeftButtonDown+=(s,e)=>{
@@ -89,39 +44,35 @@ public partial class Studio {
    target.MouseMove+=change;target.MouseLeftButtonUp+=end;
   };
  }
- public void RenderDesign(){
-  var view=new Viewer(P,true);var art=view.Surface;
-  var scale=zoom*device/800;art.LayoutTransform=new ScaleTransform(scale,scale);
-  art.HorizontalAlignment=HorizontalAlignment.Center;art.VerticalAlignment=VerticalAlignment.Top;
-  foreach(var c in P.items){
-   var a=c.layout;double x=a.x,y=a.y;
-   var part=view.Parts[c.id];part.IsHitTestVisible=true;part.Child.IsHitTestVisible=false;
-   if(c.id==selected){
-    part.BorderBrush=UI.C(UI.Gold);part.BorderThickness=new Thickness(2);
-    var handle=new Thumb{Width=15,Height=15,Background=UI.C(UI.Gold),Cursor=Cursors.SizeNWSE};
-    Panel.SetZIndex(handle,99);UI.At(art,handle,x+a.w-9,y+a.h-9);
-    double w=a.w,h=a.h;
-    handle.DragDelta+=(s,e)=>{w+=e.HorizontalChange;h+=e.VerticalChange;a.w=part.Width=Math.Max(24,Math.Min(800-x,Snap(w)));a.h=part.Height=Math.Max(24,Math.Min(4000,Snap(h)));Canvas.SetLeft(handle,x+a.w-9);Canvas.SetTop(handle,y+a.h-9);};
-    handle.DragCompleted+=(s,e)=>Commit();
-   }
-   Drag(part,art,(dx,dy)=>{a.x=Math.Max(0,Math.Min(800-a.w,Snap(x+dx)));a.y=Math.Max(0,Math.Min(64000,Snap(y+dy)));Canvas.SetLeft(part,a.x);Canvas.SetTop(part,a.y);},()=>{selected=c.id;Commit();});
-  }
-  viewport.Content=art;
- }
+ bool frameGraph=true;
  Node pending;bool alternate;
  void Graph(){
   if(Current==null||Current.kind!="button")selected=P.items.Where(x=>x.kind=="button").Select(x=>x.id).FirstOrDefault();
-  Head(left,"EVENTOS");foreach(var c in P.items.Where(x=>x.kind=="button"))left.Children.Add(UI.B(c.label,()=>{selected=c.id;pending=null;nodeId=2;Redraw();},selected==c.id));
-  var b=Current;if(b==null){viewport.Content=UI.T("Crie um botão na Interface.");return;}
-  ZoomTools();tools.Children.Add(UI.T("Saída → entrada    ·    Vermelho = senão",12,UI.Muted));
-  Head(left,"OPERAÇÕES");
-  foreach(var pair in Engine.Ops)left.Children.Add(UI.B("+  "+pair.Value,()=>{
+  heads.Children.Add(Small("EVENTOS E OPERAÇÕES"));Head(left,"EVENTOS");foreach(var c in P.items.Where(x=>x.kind=="button"))left.Children.Add(UI.B(c.label,()=>{selected=c.id;selection.Clear();pending=null;nodeId=2;frameGraph=true;Redraw();},selected==c.id));
+  var b=Current;if(b==null){viewport.Content=UI.T("Insira um botão em Design para começar.");return;}
+
+  var search=UI.Input("");search.ToolTip="Filtrar operações";left.Children.Add(search);
+  var lib=new StackPanel();left.Children.Add(lib);
+  Action filter=()=>{
+   lib.Children.Clear();
+   var categories=new Dictionary<string,string>{{"Lógica","if set get call repeat"},{"Matemática","plus minus times divide cf fc"},{"Texto","join trim upper lower count url"},{"Recursos","read hash bars sonar db"}};
+   foreach(var cat in categories){
+    var matches=cat.Value.Split(' ').Where(k=>Engine.Ops[k].IndexOf(search.Text,StringComparison.OrdinalIgnoreCase)>=0).ToList();
+    if(matches.Count>0)Head(lib,cat.Key.ToUpperInvariant());
+    foreach(var key in matches){
+     var pair=new System.Collections.Generic.KeyValuePair<string,string>(key,Engine.Ops[key]);
+     var op=ActionKey("plus",pair.Value,()=>{
    if(b.graph.Count>=64)return;
    var end=b.graph.First(x=>x.key=="to");var prev=b.graph.FirstOrDefault(x=>x.next==end.id);
    nodeId=b.graph.Max(x=>x.id)+1;var n=new Node(nodeId,pair.Key,end.id,end.x,end.y);
    if(prev!=null)prev.next=nodeId;
-   if(n.key=="if")n.other=end.id;end.x=Math.Min(19750,end.x+250);b.graph.Add(n);Commit();viewport.ScrollToRightEnd();
-  }));
+   if(n.key=="if")n.other=end.id;end.x=Math.Min(19750,end.x+250);b.graph.Add(n);frameGraph=true;Commit();viewport.ScrollToRightEnd();
+     });
+     op.HorizontalContentAlignment=HorizontalAlignment.Left;lib.Children.Add(op);
+    }
+   }
+  };
+  search.TextChanged+=(s,e)=>filter();filter();
   Head(right,"AO CLICAR");
   SelectField(b,true);SelectField(b,false);
   var n0=b.graph.Find(x=>x.id==nodeId);if(n0!=null&&n0.key!="from"&&n0.key!="to"){
@@ -146,6 +97,7 @@ public partial class Studio {
   foreach(var fn in P.functions)right.Children.Add(UI.B("ƒ  "+fn.name,()=>{if(n0!=null&&n0.key!="from"&&n0.key!="to"){n0.key="call";n0.arg=fn.name;n0.@ref=0;n0.other=0;Commit();}}));
   right.Children.Add(UI.B("Validar projeto",()=>{new Engine(P).Check();Log("Grafo válido.");}));
   RenderGraph();
+  ZoomTools();tools.Children.Add(ActionKey("focus","",()=>{frameGraph=true;Redraw();},"Enquadrar (F)"));tools.Children.Add(UI.T("Saída → entrada    ·    Vermelho = senão",12,UI.Muted));
  }
  void SelectField(Item b,bool input){
   var fields=P.items.Where(x=>input?(x.kind=="field"||x.kind=="file"):x.kind=="out").ToList();
@@ -155,7 +107,11 @@ public partial class Studio {
  }
  public void RenderGraph(){
   var b=Current;if(b==null)return;
-  var board=new Canvas{Width=Math.Max(900,b.graph.Max(x=>x.x)+400),Height=Math.Max(550,b.graph.Max(x=>x.y)+300),LayoutTransform=new ScaleTransform(graphZoom,graphZoom),Background=UI.Dots()};
+  double viewW=stageHost.ActualWidth>200?stageHost.ActualWidth:Math.Max(390,Width-520);
+  double viewH=stageHost.ActualHeight>150?stageHost.ActualHeight:400;
+  double gw=b.graph.Max(x=>x.x)+222,gh=b.graph.Max(x=>x.y)+145;
+  if(frameGraph)graphZoom=Math.Max(.15,Math.Min(1.12,Math.Min((viewW-52)/gw,(viewH-64)/gh)));
+  var board=new Canvas{Width=gw,Height=gh,HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center,LayoutTransform=new ScaleTransform(graphZoom,graphZoom),Background=UI.Dots()};
   var wires=new Canvas();board.Children.Add(wires);
   Action paint=()=>{
    wires.Children.Clear();

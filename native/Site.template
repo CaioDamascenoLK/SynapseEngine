@@ -10,7 +10,11 @@ output{background:#26272c;padding:17px;border-radius:8px;color:#ffdf66;font-size
 article.free{position:relative;max-width:100%;padding:0;overflow:auto}
 article table{width:100%;border-collapse:collapse}article td{border:1px solid #505158;padding:6px}
 article video{display:block}article>div{overflow-wrap:anywhere}
-@media(max-width:540px){article.free:not(.edit){height:auto!important;padding:16px}article.free:not(.edit)>*{position:static!important;width:100%!important;margin-bottom:14px!important}}
+body{overflow-x:hidden;font-family:"Segoe UI",system-ui,sans-serif}article.free{position:absolute;top:0;left:0;transform-origin:0 0;border:0;border-radius:0;box-shadow:none;margin:0;max-width:none;overflow:hidden}
+article.free>*{line-height:1.22;display:flex;align-items:center;padding:4px 5px;white-space:pre-wrap;overflow:hidden}
+article.free>label,article.free>output,article.free>div{display:block;overflow:auto}
+article.free>button{justify-content:center;font-weight:600}article.free>label input{color:#f4f4f5}article.free>label input{padding:8px}
+article.free>output{white-space:pre-wrap;padding:14px}
 </style><body><script>
 const model=/*PROJECT_DATA*/
 document.title=model.name
@@ -88,18 +92,23 @@ function runtime(p,root,pick,selected,trace){
    if(c.bg)el.style.backgroundColor=c.bg
    if(c.font)el.style.fontSize=c.font+'px'
    if(c.radius!=null)el.style.borderRadius=c.radius+'px'
-   if(c.border)el.style.border='1px solid '+c.border
+   if(c.border)el.style.border=(c.stroke??1)+'px solid '+c.border
    if(c.family)el.style.fontFamily=c.family
-   if(p.free){
-     const pos=c.layout||{x:24,y:24,w:240}
-     Object.assign(el.style,{position:'absolute',left:pos.x/8+'%',top:pos.y+'px',width:pos.w/8+'%',margin:0})
-     card.style.height=Math.max(parseInt(card.style.height)||500,pos.y+150)+'px'
-   }
+   if(c.shadow==='soft'||c.shadow==='deep')el.style.boxShadow=c.shadow==='soft'?'0 6px 18px #0006':'0 14px 40px #0009'
+   if(c.hover||c.pressed){const base=el.style.backgroundColor;const over=()=>el.style.backgroundColor=c.hover||base;el.onpointerenter=over;el.onpointerleave=()=>el.style.backgroundColor=base;el.onpointerdown=()=>el.style.backgroundColor=c.pressed||c.hover||base;el.onpointerup=over}
+   if(c.bold)el.style.fontWeight='700'
+   if(c.italic)el.style.fontStyle='italic'
+   if(c.align){el.style.textAlign=c.align;el.style.justifyContent=c.align==='center'?'center':c.align==='right'?'flex-end':'flex-start'}
+   if(c.kind==='ellipse')el.style.borderRadius='50%'
+   if(c.kind==='link'&&/^https:\/\//i.test(c.href))el.href=c.href
+   if(['rect','ellipse'].includes(c.kind)){el.textContent='';el.style.padding='0';el.setAttribute('aria-hidden','true')}
+   if(c.hidden)el.style.display='none'
+   el.style.opacity=c.opacity??1
  }
  function visual(el,c){
    if(c.kind==='image'){
      const img=document.createElement('img')
-     img.alt=c.label;img.style.width='100%';img.style.display='block'
+     img.style.height='100%';img.style.objectFit='contain';img.alt=c.label;el.style.padding=0;img.style.width='100%';img.style.display='block'
      if(c.data)img.src=c.data
      el.replaceChildren(img)
    }
@@ -287,7 +296,7 @@ async function processValue(op,v,out){
  root.replaceChildren(card)
  if(pick)card.className='edit';if(p.free)card.classList.add('free')
  for(const c of p.items){
-   const el=document.createElement(({title:'h2',field:'label',file:'label',folder:'label',button:'button',out:'output',text:'p',image:'div',tabs:'div',table:'div',chart:'div',camera:'div',screen:'div'})[c.kind])
+   const el=document.createElement(({rect:'div',ellipse:'div',link:'a',title:'h2',field:'label',file:'label',folder:'label',button:'button',out:'output',text:'p',image:'div',tabs:'div',table:'div',chart:'div',camera:'div',screen:'div'})[c.kind])
    el.textContent=c.label
    nodes.set(c.id,el);style(el,c);visual(el,c)
    if(['field','file','folder'].includes(c.kind)){
@@ -316,6 +325,20 @@ async function processValue(op,v,out){
    }
    card.append(el)
  }
+ function layout(){
+   const space=document.documentElement.clientWidth
+   const small=space<600&&p.mobileHeight>0,mid=!small&&space<1000&&p.tabletHeight>0
+   const w=small?390:mid?768:p.width,h=small?p.mobileHeight:mid?p.tabletHeight:p.height
+   const scale=Math.min(1,space/w)
+   root.style.backgroundColor=p.background;root.style.height=h*scale+'px'
+   Object.assign(card.style,{width:w+'px',height:h+'px',backgroundColor:p.background,left:Math.max(0,(space-w*scale)/2)+'px',transform:'scale('+scale+')'})
+   p.items.forEach((c,i)=>{
+     const box=(small?c.mobile:mid?c.tablet:null)||c.layout
+     let font=(small?c.mobileFont:mid?c.tabletFont:null)??c.font??(c.kind==='title'?28:16)
+     Object.assign(card.children[i].style,{position:'absolute',left:box.x+'px',top:box.y+'px',width:box.w+'px',height:box.h+'px',fontSize:font+'px',margin:'0'})
+   })
+ }
+ layout();window.addEventListener('resize',layout)
  if(!pick){
    for(const b of p.items.filter(c=>c.kind==='button'&&c.event==='input'))nodes.get(b.from).addEventListener('input',()=>nodes.get(b.id).click())
    const handler=e=>{

@@ -7,7 +7,9 @@ using System.Text;
 using System.Web.Script.Serialization;
 
 namespace Synapse {
-public class Box { public double x,y,w=360,h=52; }
+public class Box { public double x,y,w=360,h=52;
+ public Box Copy(){return (Box)MemberwiseClone();}
+ public double Right(){return x+w;} public double Bottom(){return y+h;} }
 public class Node {
  public int id,next,other; public int? @ref;
  public string key,arg="",memo="";
@@ -19,15 +21,36 @@ public class Fn { public string name; public List<Node> steps=new List<Node>(); 
 public class Item {
  public int id,from,to;
  public string kind,label="",hint="",op="upper",color,bg,border,family,hotkey,@event,data;
- public double? font,radius;
- public Box layout;
+ public double? font,radius,tabletFont,mobileFont;
+ public double Font(int v){return (v==2?mobileFont:v==1?tabletFont:null)??font??(kind=="title"?28:16);}
+ public Box layout,tablet,mobile;
+ public string layer="",group="",align="left",href="";
+ public bool locked,hidden,bold,italic;
+ public string hover,pressed,shadow="none";
+ public double stroke=1;
+ public double opacity=1;
+ public Box Pos(int variant){return variant==1?(tablet??layout):variant==2?(mobile??layout):layout;}
+ public void Put(int variant,Box a){if(variant==1)tablet=a;else if(variant==2)mobile=a;else layout=a;}
  public List<Node> graph;
  public void Init(){
   if(kind=="button"&&graph==null)graph=new List<Node>{new Node(1,"from",2,32,70),new Node(2,op,3,280,70),new Node(3,"to",0,530,70)};
  }
 }
 public class Project {
- public int version=3;
+ public int version=3,width=800,height=0,tabletHeight=0,mobileHeight=0;
+ public string target="app",description="";
+ public int W(int v){return v==1?768:v==2?390:width;}
+ public int H(int v){return v==1?tabletHeight:v==2?mobileHeight:height;}
+ public void Height(int v,int h){if(v==1)tabletHeight=h;else if(v==2)mobileHeight=h;else height=h;}
+ public void Adapt(int variant){
+  if(variant==0)return;
+  double k=(double)W(variant)/width;
+  foreach(var c in items)if((variant==1?c.tablet:c.mobile)==null){
+   if(variant==1)c.tabletFont=Math.Max(10,Math.Round(c.Font(0)*k));else c.mobileFont=Math.Max(10,Math.Round(c.Font(0)*k));
+   Box b=c.layout.Copy();b.x=Math.Round(b.x*k);b.y=Math.Round(b.y*k);b.w=Math.Max(2,Math.Round(b.w*k));b.h=Math.Max(2,Math.Round(b.h*k));c.Put(variant,b);
+  }
+  if(H(variant)==0)Height(variant,Math.Max(180,(int)Math.Ceiling(height*k)));
+ }
  public string name="Meu aplicativo",background="#171A21";
  public bool free=true;
  public List<Item> items=new List<Item>();
@@ -37,22 +60,26 @@ public class Project {
  public static Project Parse(string text){
   var p=Json().Deserialize<Project>(text);
   if(p==null||p.version<1||p.version>3||p.items==null||p.items.Count>500||p.functions==null||p.functions.Count>50)throw new Exception("Formato de projeto inválido.");
+  if(p.width<180||p.width>8192||new[]{p.height,p.tabletHeight,p.mobileHeight}.Any(x=>x<0||x>64000))throw new Exception("Prancheta inválida.");
   var ids=new HashSet<int>();double y=32;
   foreach(var c in p.items){
    if(c==null||c.kind==null||c.id<1||!ids.Add(c.id))throw new Exception("Componente inválido ou duplicado.");
    if(c.layout==null||!p.free)c.layout=new Box{x=40,y=y,w=720,h=c.kind=="field"?80:54};
+   c.group=c.group??"";c.layer=c.layer??"";
+   foreach(var box in new[]{c.layout,c.tablet,c.mobile})if(box!=null&&!(box.x>=-50000&&box.x<=50000&&box.y>=-50000&&box.y<=100000&&box.w>=2&&box.w<=32000&&box.h>=2&&box.h<=64000))throw new Exception("Geometria inválida.");
    var a=c.layout;
-   if(!(a.x>=0&&a.x<=800&&a.y>=0&&a.y<65000&&a.w>=20&&a.w<=800&&a.h>=16&&a.h<=4000))throw new Exception("Dimensões inválidas.");
+   if(!(c.opacity>=0&&c.opacity<=1&&c.stroke>=0&&c.stroke<=80))throw new Exception("Dimensões inválidas.");
    y+=a.h+16;c.label=c.label??"";c.Init();
    if(c.graph!=null&&(c.graph.Count>64||c.graph.Any(n=>n==null||n.key==null||n.id<1||!(n.x>=0&&n.y>=0&&n.x<=20000&&n.y<=20000))||c.graph.Select(n=>n.id).Distinct().Count()!=c.graph.Count))throw new Exception("Grafo inválido.");
   }
   if(p.functions.Any(f=>f==null||f.steps==null||f.steps.Count>32||f.steps.Any(n=>n==null)))throw new Exception("Função inválida.");
+  if(p.height==0)p.height=Math.Max(500,(int)Math.Min(64000,Math.Ceiling(p.items.Select(c=>c.layout.Bottom()+36).DefaultIfEmpty().Max())));
   p.version=3;p.free=true;return p;
  }
  public Item Find(int id){return items.Find(x=>x.id==id);}
  public Item Add(string kind,string label,double x,double y,double w,double h){
   var c=new Item{id=items.Select(t=>t.id).DefaultIfEmpty().Max()+1,kind=kind,label=label,layout=new Box{x=x,y=y,w=w,h=h}};
-  c.Init();items.Add(c);return c;
+  if(kind=="button")c.align="center";c.Init();items.Add(c);return c;
  }
  public static Project Example(int mode){
   var p=new Project();if(mode==3)return p;
@@ -92,7 +119,7 @@ public class Engine {
  public void Check(){
   if(P.items.Count==0)throw new Exception("Adicione componentes.");
   foreach(var c in P.items){
-   if(!new[]{"title","text","field","button","out","file","image","table","chart","tabs"}.Contains(c.kind))throw new Exception("Componente não disponível no desktop: "+c.kind);
+   if(!new[]{"title","text","field","button","out","file","image","table","chart","tabs","rect","ellipse","link"}.Contains(c.kind))throw new Exception("Componente não disponível no desktop: "+c.kind);
    if(c.kind!="button")continue;
    var src=P.Find(c.from);var dst=P.Find(c.to);
    if(src==null||!(src.kind=="field"||src.kind=="file")||dst==null||dst.kind!="out")throw new Exception(c.label+" · conecte um campo e uma saída.");
