@@ -94,51 +94,102 @@ public partial class Studio {
  }
  void HideHome(){
   if(welcome!=null){shell.Children.Remove(welcome);welcome=null;}
-  workspace.Visibility=Visibility.Visible;Title=P.name+(saved==last?"":"  •")+" — Synapse Studio 3.2";
+  workspace.Visibility=Visibility.Visible;Title=P.name+(saved==last?"":"  •")+" — Synapse Studio "+UI.Version;
  }
+ // Dois modelos que mostram o fio com tipos: áudio de ponta a ponta e texto virando lista.
+ static Item Flow(Project p,Item b,params string[] ops){
+  b.graph=new List<Node>{new Node(1,"from",ops.Length>0?3:2,40,90),new Node(2,"to",0,40+252*(ops.Length+1),90)};
+  for(int i=0;i<ops.Length;i++){
+   var q=ops[i].Split(new[]{'='},2);b.graph.Add(new Node(3+i,q[0],i+1<ops.Length?4+i:2,40+252*(i+1),90){arg=q.Length>1?q[1]:""});
+  }
+  b.op=ops.Length>0?b.graph[2].key:"";return b;
+ }
+ public static Project VoiceLab(){
+  var p=new Project{name="Tratador de voz",width=880,height=560,background="#17121C"};
+  p.Add("rect","Faixa",0,0,880,6).bg="#E07BFF";
+  Label(p,"Marca","TRATADOR DE VOZ",56,44,400,28,13,"#D9A6F2",true);
+  Label(p,"Título","Deixe sua gravação limpa.",54,72,760,62,36,"#FFF8FF",true);
+  var f=p.Add("file","Escolher ou soltar um WAV",56,160,768,64);f.color="#F0E6F5";f.bg="#231B2B";f.radius=12;f.font=16;
+  var a=p.Add("button","Tratar e ouvir",56,248,376,54);a.bg="#E07BFF";a.color="#1B0F21";a.radius=12;a.font=16;a.from=f.id;
+  var c=p.Add("button","Salvar cópia tratada",448,248,376,54);c.bg="#3A2C46";c.color="#F6E8FC";c.radius=12;c.font=16;c.from=f.id;
+  var o=p.Add("out","O áudio tratado aparece aqui",56,328,768,112);o.bg="#231B2B";o.color="#E9B8FF";o.radius=12;a.to=o.id;
+  var s=p.Add("out","Arquivo salvo",56,458,768,56);s.bg="#1F1826";s.color="#CFC0D8";s.radius=12;s.font=15;c.to=s.id;
+  Flow(p,a,"wav","lowcut","squeeze","peak=-1");Flow(p,c,"wav","lowcut","squeeze","peak=-1","savewav=voz-tratada.wav");return p;
+ }
+ public static Project ListLab(){
+  var p=new Project{name="Lista organizada",width=880,height=560,background="#0F1720"};
+  Label(p,"Marca","LISTA ORGANIZADA",56,44,400,28,13,"#8FBBFF",true);
+  Label(p,"Título","Cole a bagunça, leve em ordem.",54,72,770,62,36,"#F6FAFF",true);
+  var f=p.Add("multiline","Um item por linha",56,158,376,290);f.color="#C5D6EC";f.font=16;
+  var b=p.Add("button","Organizar",56,466,376,52);b.bg="#7FB0FF";b.color="#0B1420";b.radius=12;b.font=16;b.from=f.id;b.@event="input";
+  var o=p.Add("out","A lista em ordem, sem repetidos",448,184,376,264);o.bg="#17222F";o.color="#DCE9FA";o.radius=12;b.to=o.id;
+  var n=p.Add("button","Contar",448,466,120,52);n.bg="#22344A";n.color="#DCE9FA";n.radius=12;n.from=f.id;n.@event="input";
+  var t=p.Add("out","Total",584,466,240,52);t.bg="#17222F";t.color="#8FBBFF";t.radius=12;t.font=16;n.to=t.id;
+  Flow(p,b,"split=","unique","sort");Flow(p,n,"split=","unique","size","join= itens diferentes");return p;
+ }
+ static Button ActionCard(string icon,string title,string text,Action go,bool solid=false){
+  var b=UI.B("",go);b.Background=UI.C("#17171A");b.BorderBrush=UI.C(Line);b.HorizontalContentAlignment=HorizontalAlignment.Stretch;b.Padding=new Thickness(14);b.Margin=new Thickness(5);
+  var chip=new Border{Width=42,Height=42,CornerRadius=new CornerRadius(10),Background=solid?(Brush)UI.Glow():UI.C("#26262C"),Child=Glyph(icon,solid?Night:Amber,20)};
+  var words=new StackPanel{Margin=new Thickness(12,0,0,0),VerticalAlignment=VerticalAlignment.Center};var t=UI.T(title,14,UI.Ink,true);t.Margin=new Thickness(0);var d=UI.T(text,12,UI.Muted);d.Margin=new Thickness(0,3,0,0);words.Children.Add(t);words.Children.Add(d);
+  var row=new DockPanel();row.Children.Add(chip);row.Children.Add(words);b.Content=row;
+  b.MouseEnter+=(s,e)=>b.Background=UI.C(Lift);b.MouseLeave+=(s,e)=>b.Background=UI.C("#17171A");return b;
+ }
+ static TextBlock Eyebrow(string text){var t=UI.T(text,11.5,UI.Muted,true);t.Margin=new Thickness(6,26,0,8);return t;}
  public void Home(){
   if(welcome!=null)return;
-  Title="Synapse Studio 3.2 — Início";StopAudio();workspace.Visibility=Visibility.Collapsed;
-  var dock=new DockPanel{Margin=new Thickness(22,12,22,16)};
-  welcome=UI.Frame(dock,"#141517",0);shell.Children.Add(welcome);
-  var top=new DockPanel{Height=53};
-  top.Children.Add(UI.Row(Brand(32),UI.T("Synapse Studio",17,UI.Ink,true),Small("3.2",Amber)));
-  var sub=UI.T("WINDOWS   /   EDIÇÃO NATIVA",11,UI.Muted);sub.HorizontalAlignment=HorizontalAlignment.Right;top.Children.Add(sub);DockPanel.SetDock(top,Dock.Top);dock.Children.Add(top);
-  var side=new StackPanel{Width=194,Margin=new Thickness(0,20,22,0)};
-  side.Children.Add(ActionKey("plus","Novo projeto",NewProject,"Ctrl+N",false,true));
-  side.Children.Add(ActionKey("folder","Abrir projeto",OpenFile,"Ctrl+O"));
-  side.Children.Add(Rule());side.Children.Add(Small("ÁREA DE TRABALHO"));
-  if(hasDocument)side.Children.Add(ActionKey("ui","Voltar ao editor",HideHome));
-  side.Children.Add(ActionKey("book","Atalhos e controles",Help));
-  side.Children.Add(ActionKey("gear","Ferramentas",()=>{if(!hasDocument)Blank(false);HideHome();page=3;Redraw();}));
-  foreach(var b in side.Children.OfType<Button>()){b.HorizontalContentAlignment=HorizontalAlignment.Left;b.Height=38;}
-  DockPanel.SetDock(side,Dock.Left);dock.Children.Add(side);
-  var body=new StackPanel{Margin=new Thickness(12,13,14,8)};
-  dock.Children.Add(UI.Scroll(body));
-  var hero=new Border{Height=205,CornerRadius=new CornerRadius(12),Background=new ImageBrush(Artwork(0)){Stretch=Stretch.UniformToFill,AlignmentX=AlignmentX.Center}};
-  body.Children.Add(hero);
-  var heroText=new StackPanel{VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(30,0,0,0)};
-  heroText.Children.Add(UI.T("S Y N A P S E     /     S T U D I O",12,Amber,true));
-  heroText.Children.Add(UI.T("O que vamos criar?",34,UI.Ink,true));
-  var buttons=UI.Row(ActionKey("monitor","Aplicativo",()=>Blank(false),"",false,true),ActionKey("html","Site",()=>Blank(true),"",false,true));
-  buttons.Margin=new Thickness(3,14,0,0);heroText.Children.Add(buttons);hero.Child=heroText;
-  body.Children.Add(new Border{Height=19});body.Children.Add(UI.T("Comece com um modelo",18,UI.Ink,true));
-  var cards=new System.Windows.Controls.Primitives.UniformGrid{Rows=1,Margin=new Thickness(0,9,0,0)};body.Children.Add(cards);
-  foreach(var q in new[]{Showcase(true),Showcase(false),ControlPad(),Project.Example(1)}){
-   var tile=new StackPanel();var thumb=new Viewbox{Child=new Viewer(q,true).Surface,Stretch=Stretch.Uniform};
-   tile.Children.Add(new Border{Background=UI.C(q.background),Height=152,Child=thumb,Padding=new Thickness(7),CornerRadius=new CornerRadius(6)});
-   tile.Children.Add(UI.T(q.name,14,UI.Ink,true));
-   tile.Children.Add(UI.T(q.target=="site"?"Site  ·  Portfólio":q.name.StartsWith("Prisma")?"Aplicativo  ·  Conversor":q.name.StartsWith("Pulso")?"Controles  ·  Eventos":"Lógica  ·  Condição",12,UI.Muted));
-   var b=UI.B("",()=>StartProject(q));b.Background=UI.C(UI.Panel);b.HorizontalContentAlignment=HorizontalAlignment.Stretch;b.Content=tile;b.Padding=new Thickness(8);b.Margin=new Thickness(4);
-   cards.Children.Add(b);
-  }
-  body.Children.Add(new Border{Height=16});body.Children.Add(UI.T("Recentes",17,UI.Ink,true));
+  CloseModal();Title="Synapse Studio "+UI.Version;StopAudio();workspace.Visibility=Visibility.Collapsed;
+  var stack=new Grid();welcome=new Border{Background=UI.C(Night),Child=stack};shell.Children.Add(welcome);
+  var glow=new RadialGradientBrush{Center=new Point(.12,0),GradientOrigin=new Point(.12,0),RadiusX=.75,RadiusY=.8};glow.GradientStops.Add(new GradientStop(Color.FromArgb(52,255,180,40),0));glow.GradientStops.Add(new GradientStop(Color.FromArgb(0,255,180,40),1));
+  stack.Children.Add(new Border{Background=glow,IsHitTestVisible=false});
+  var body=new StackPanel{MaxWidth=1120,Margin=new Thickness(30,30,30,34)};stack.Children.Add(UI.Scroll(body));
+  var hero=new Grid{Height=224};body.Children.Add(hero);
+  var fade=new LinearGradientBrush{StartPoint=new Point(0,0),EndPoint=new Point(1,0)};fade.GradientStops.Add(new GradientStop(Colors.Transparent,.18));fade.GradientStops.Add(new GradientStop(Colors.Black,.6));
+  hero.Children.Add(new Border{CornerRadius=new CornerRadius(14),Background=new ImageBrush(Artwork(0)){Stretch=Stretch.UniformToFill,AlignmentX=AlignmentX.Right},OpacityMask=fade});
+  var intro=new StackPanel{VerticalAlignment=VerticalAlignment.Center,HorizontalAlignment=HorizontalAlignment.Left,MaxWidth=590,Margin=new Thickness(3,0,0,0)};hero.Children.Add(intro);
+  var name=new TextBlock{FontSize=46,FontWeight=FontWeights.Bold,Foreground=UI.C(UI.Ink)};name.Inlines.Add(new System.Windows.Documents.Run("Synapse "));name.Inlines.Add(new System.Windows.Documents.Run("Studio"){Foreground=UI.Glow()});
+  var badge=new Border{Child=UI.T("v"+UI.Version,11.5,Amber,true),BorderBrush=UI.C(Ring),BorderThickness=new Thickness(1),Background=UI.C(Tint),CornerRadius=new CornerRadius(6),VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(14,10,0,0)};
+  var logo=Brand(58);logo.Margin=new Thickness(0,0,14,0);intro.Children.Add(UI.Row(logo,name,badge));
+  var lead=UI.T("Desenhe a tela, ligue as Sinapses e exporte o programa pronto. Textos, listas, tabelas, arquivos e áudio correm pelo mesmo fio.",15,"#C9CAD0");lead.TextWrapping=TextWrapping.Wrap;lead.LineHeight=23;lead.Margin=new Thickness(3,14,0,0);intro.Children.Add(lead);
+  var acts=new System.Windows.Controls.Primitives.UniformGrid{Columns=4,Margin=new Thickness(-5,12,-5,0)};body.Children.Add(acts);
+  acts.Children.Add(ActionCard("monitor","Novo aplicativo","Windows, 960 × 640",()=>Blank(false),true));acts.Children.Add(ActionCard("html","Novo site","Página de 1440 px",()=>Blank(true)));
+  acts.Children.Add(ActionCard("folder","Abrir projeto","Um arquivo .synapse",OpenFile));
+  acts.Children.Add(hasDocument?ActionCard("undo","Voltar ao editor",P.name,HideHome):ActionCard("gear","Ferramentas","Servidor, banco e áudio",()=>{Blank(false);HideHome();page=3;Redraw();}));
   var paths=Recent().ToArray();
-  foreach(var file in paths){var b=ActionKey("folder",Path.GetFileNameWithoutExtension(file),()=>LoadPath(file),file);b.HorizontalContentAlignment=HorizontalAlignment.Left;body.Children.Add(b);}
-  if(paths.Length==0)body.Children.Add(UI.T("Os projetos abertos ou salvos neste computador aparecerão aqui.",13,UI.Muted));
+  if(paths.Length>0){
+   body.Children.Add(Eyebrow("RECENTES"));var recent=new System.Windows.Controls.Primitives.UniformGrid{Columns=3,Margin=new Thickness(-1,0,-1,0)};body.Children.Add(recent);
+   foreach(var file in paths){
+    var b=ActionKey("","",()=>LoadPath(file),file);b.HorizontalContentAlignment=HorizontalAlignment.Stretch;b.Height=50;b.Margin=new Thickness(4,2,4,2);b.BorderBrush=UI.C(Line);
+    var words=new StackPanel{Margin=new Thickness(9,0,0,0),VerticalAlignment=VerticalAlignment.Center};var t=UI.T(Path.GetFileNameWithoutExtension(file),13,UI.Ink,true);t.Margin=new Thickness(0);var d=UI.T(Path.GetDirectoryName(file),11,Fade);d.Margin=new Thickness(0,2,0,0);words.Children.Add(t);words.Children.Add(d);
+    var row=new DockPanel();var i=Glyph("ui",Amber,18);i.Margin=new Thickness(6,0,0,0);row.Children.Add(i);row.Children.Add(words);b.Content=row;recent.Children.Add(b);
+   }
+  }
+  body.Children.Add(Eyebrow("MODELOS PARA ABRIR E MEXER"));
+  var cards=new System.Windows.Controls.Primitives.UniformGrid{Columns=3,Margin=new Thickness(-5,0,-5,0)};body.Children.Add(cards);
+  var notes=new[]{"Abre um WAV, corta os graves, comprime e salva a cópia.","Cola um texto e recebe a lista em ordem, sem repetidos.","Página responsiva com arte, tipografia e link.","Celsius em Fahrenheit com um clique.","Controle deslizante que muda a tela na hora.","Dois caminhos: aprovado ou recuperação."};int at=0;
+  foreach(var q in new[]{VoiceLab(),ListLab(),Showcase(true),Showcase(false),ControlPad(),Project.Example(1)}){
+   var tile=new StackPanel();var thumb=new Viewbox{Child=new Viewer(q,true).Surface,Stretch=Stretch.Uniform,IsHitTestVisible=false};
+   var pic=new Grid{Height=186,ClipToBounds=true};pic.Children.Add(new Border{Background=UI.C(q.background),Child=thumb,CornerRadius=new CornerRadius(8,8,0,0)});
+   var kind=UI.T(q.target=="site"?"SITE":"APP",10,Amber,true);kind.Margin=new Thickness(7,3,7,3);pic.Children.Add(new Border{Child=kind,Background=new SolidColorBrush(Color.FromArgb(225,16,16,18)),BorderBrush=UI.C(Ring),BorderThickness=new Thickness(1),CornerRadius=new CornerRadius(5),HorizontalAlignment=HorizontalAlignment.Left,VerticalAlignment=VerticalAlignment.Top,Margin=new Thickness(10,10,0,0)});
+   tile.Children.Add(pic);
+   var t=UI.T(q.name,14.5,UI.Ink,true);t.Margin=new Thickness(13,12,10,0);tile.Children.Add(t);
+   var d=UI.T(notes[at++],12.5,UI.Muted);d.TextWrapping=TextWrapping.Wrap;d.Margin=new Thickness(13,4,12,13);d.MinHeight=34;tile.Children.Add(d);
+   var b=UI.B("",()=>StartProject(q));b.Background=UI.C(UI.Panel);b.BorderBrush=UI.C(Line);b.HorizontalContentAlignment=HorizontalAlignment.Stretch;b.Content=tile;b.Padding=new Thickness(0);b.Margin=new Thickness(5);
+   b.MouseEnter+=(s,e)=>b.Background=UI.C(Lift);b.MouseLeave+=(s,e)=>b.Background=UI.C(UI.Panel);cards.Children.Add(b);
+  }
  }
  void Help(){
-  MessageBox.Show("V    Selecionar     /     H    Mão     /     T    Texto     /     R    Retângulo     /     O    Elipse\n\nArraste no fundo para selecionar. Shift inclui outras camadas.\nDuplo clique no texto para editar. Espaço + arraste para navegar.\nRoda para zoom no cursor. F enquadra a prancheta e Tab oculta painéis.\nCtrl+D duplica, Ctrl+G agrupa e Ctrl+Shift+G desagrupa.\nSetas movem 1 px, Shift + setas movem 10 px. Alt ignora encaixes.\nCtrl+K abre comandos. F5 executa a prévia.\n\nEm Sinapses, clique no pino de saída e depois no de entrada.\nClique no fio para remover a ligação. Arraste o fundo para navegar.\nShift + arraste seleciona. Clique direito insere nós. F enquadra o fluxo.","Synapse Studio   /   Atalhos");
+  var grid=new System.Windows.Controls.Primitives.UniformGrid{Columns=2,Margin=new Thickness(14,4,14,16)};
+  var sets=new[]{
+   "PRANCHETA|V;Selecionar|H;Mão|T;Texto|R;Retângulo|O;Elipse|Espaço + arraste;Navegar|Roda;Zoom no cursor|Setas;Mover 1 px|Shift + setas;Mover 10 px|Alt + arraste;Ignorar encaixe",
+   "SINAPSES|Puxar um pino;Ligar em outro nó|Soltar no vazio;Criar o próximo nó|Clique no fio;Desligar|Clique direito;Inserir operação|Shift + arraste;Selecionar vários|Shift + F;Enquadrar seleção|Esc;Cancelar",
+   "EDITAR|Ctrl D;Duplicar|Ctrl G;Agrupar|Ctrl Shift G;Desagrupar|Ctrl Z;Desfazer|Ctrl Y;Refazer|Del;Excluir",
+   "PROJETO|F5;Executar|Ctrl K;Buscar comandos|Ctrl S;Salvar|Ctrl N;Novo projeto|Ctrl O;Abrir|F;Enquadrar|Tab;Ocultar painéis"};
+  foreach(var set in sets){
+   var parts=set.Split('|');var col=new StackPanel{Margin=new Thickness(6,0,18,0)};Head(col,parts[0]);
+   foreach(var line in parts.Skip(1)){var kv=line.Split(';');var row=new DockPanel{Height=27};var cap=KeyCap(kv[0]);DockPanel.SetDock(cap,Dock.Right);row.Children.Add(cap);row.Children.Add(UI.T(kv[1],12.5));col.Children.Add(row);}
+   grid.Children.Add(col);
+  }
+  Modal("Atalhos",grid,680);
  }
  bool hasDocument=false;
  void StartProject(Project q){Reset(q,"");}

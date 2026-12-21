@@ -9,27 +9,6 @@ using System.Windows.Media;
 using System.Windows.Threading;
 using Microsoft.Win32;
 namespace Synapse {
-sealed class Scope:FrameworkElement {
- public Wave.Clip clip;
- public double position,scale=1;
- public string ink;
- protected override void OnRender(DrawingContext dc){
-  double w=ActualWidth,h=ActualHeight;
-  if(w<5||h<8)return;
-  dc.DrawRectangle(UI.C("#16181D"),null,new Rect(0,0,w,h));
-  var grid=new Pen(UI.C("#31343B"),1);
-  for(int x=0;x<9;x++)dc.DrawLine(grid,new Point(x*w/8,0),new Point(x*w/8,h));
-  for(int y=1;y<4;y++)dc.DrawLine(grid,new Point(0,h*y/4),new Point(w,h*y/4));
-  var signal=new Pen(UI.C(ink),1.55);var clipPen=new Pen(UI.C("#FF706E"),1.55);
-  int n=clip.peaks.Length;double mid=h*.5;
-  for(int x=0;x<w;x+=2){
-   int level=0;for(int i=(int)(x*n/w);i<Math.Min(n,(x+2)*n/w);i++)level=Math.Max(level,clip.peaks[i]);
-   double amp=scale*level/32768,dy=Math.Max(.5,Math.Min(1,amp)*(mid-2));
-   dc.DrawLine(amp>=1?clipPen:signal,new Point(x,mid-dy),new Point(x,mid+dy));
-  }
-  dc.DrawLine(new Pen(UI.C("#F1F3F6"),1.3),new Point(position*w,0),new Point(position*w,h));
- }
-}
 public partial class Studio {
  Wave.Clip original,mix;
  bool hp,compress,audioBusy,audition,playing;

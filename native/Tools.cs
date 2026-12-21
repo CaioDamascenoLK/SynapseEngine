@@ -73,11 +73,10 @@ public static class Wave {
   public int[] peaks=new int[1800];
   public string Decibels {get{return peak==0?"−∞ dB":(20*Math.Log10(peak/32768.0)).ToString("0.0")+" dB";}}
  }
- public static int Process(string source,string dest,double db,bool filter,bool compress){return Analyze(source,dest,db,filter,compress).peak;}
- public static Clip Analyze(string source,string dest=null,double db=0,bool filter=false,bool compress=false){
+ static byte[] Load(string source,out int channels,out int hz,out int offset,out int len){
+  channels=hz=offset=len=0;
   if(new FileInfo(source).Length>134217728)throw new Exception("Limite de 128 MB.");
   byte[] b=File.ReadAllBytes(source);
-  var channels=0;int hz=0,offset=0,len=0;
   if(b.Length<44||Encoding.ASCII.GetString(b,0,4)!="RIFF"||Encoding.ASCII.GetString(b,8,4)!="WAVE")throw new Exception("Escolha um WAV PCM.");
   for(int i=12;i<=b.Length-8;){
    int size=BitConverter.ToInt32(b,i+4);if(size<0||size>b.Length-i-8)throw new Exception("WAV truncado.");
@@ -87,6 +86,52 @@ public static class Wave {
    i+=size+(size&1);
   }
   if(channels<1||channels>2||hz<8000||hz>384000||len==0||len%(2*channels)!=0)throw new Exception("Use WAV PCM 16 bits mono ou estéreo.");
+  return b;
+ }
+ // Áudio na memória. Cada operação devolve uma cópia, então dois ramos do fluxo não se atrapalham.
+ public sealed class Sound {
+  public short[] data;public int rate,channels;public string origin;
+  public double Seconds{get{return data.Length/(double)(channels*rate);}}
+  Sound With(short[] next,int ch){return new Sound{data=next,rate=rate,channels=ch,origin=origin};}
+  static short Cut(double x){return (short)Math.Round(Math.Max(-32768,Math.Min(32767,x)));}
+  Sound Map(Func<double,double> f){var d=new short[data.Length];for(int i=0;i<d.Length;i++)d[i]=Cut(f(data[i]));return With(d,channels);}
+  public int Peak(){int p=0;foreach(var x in data)p=Math.Max(p,Math.Abs((int)x));return p;}
+  public Sound Gain(double db){if(db< -24||db>24)throw new Exception("Use de -24 a 24 dB.");double g=Math.Pow(10,db/20);return Map(x=>x*g);}
+  public Sound Normalize(double db){
+   if(db>0||db< -60)throw new Exception("Use um pico de -60 a 0 dB.");
+   int p=Peak();if(p==0)throw new Exception("O áudio está em silêncio.");double g=Math.Pow(10,db/20)*32767/p;return Map(x=>x*g);
+  }
+  public Sound Squeeze(){return Map(x=>Math.Abs(x)>12000?Math.Sign(x)*(12000+(Math.Abs(x)-12000)/4):x);}
+  public Sound LowCut(){
+   var d=new short[data.Length];double alpha=rate/(rate+2*Math.PI*85);
+   for(int c=0;c<channels;c++){double prev=0,hp=0;for(int i=c;i<d.Length;i+=channels){hp=alpha*(hp+data[i]-prev);prev=data[i];d[i]=Cut(hp);}}
+   return With(d,channels);
+  }
+  public Sound Mono(){
+   if(channels==1)return this;
+   var d=new short[data.Length/2];for(int i=0;i<d.Length;i++)d[i]=(short)((data[i*2]+data[i*2+1])/2);return With(d,1);
+  }
+  public Clip Measure(){
+   var c=new Clip{file=origin,rate=rate,channels=channels,seconds=Seconds};
+   for(int i=0;i<data.Length;i++){int v=Math.Abs((int)data[i]),bin=(int)((long)i*c.peaks.Length/data.Length);if(v>c.peaks[bin])c.peaks[bin]=v;if(v>c.peak)c.peak=v;}
+   return c;
+  }
+  public byte[] Bytes(){
+   var m=new MemoryStream(44+data.Length*2);var w=new BinaryWriter(m);int n=data.Length*2;
+   w.Write(Encoding.ASCII.GetBytes("RIFF"));w.Write(36+n);w.Write(Encoding.ASCII.GetBytes("WAVEfmt "));w.Write(16);w.Write((short)1);w.Write((short)channels);
+   w.Write(rate);w.Write(rate*channels*2);w.Write((short)(channels*2));w.Write((short)16);w.Write(Encoding.ASCII.GetBytes("data"));w.Write(n);
+   var raw=new byte[n];Buffer.BlockCopy(data,0,raw,0,n);w.Write(raw);return m.ToArray();
+  }
+  public void Save(string path){File.WriteAllBytes(path,Bytes());}
+  public override string ToString(){return TimeSpan.FromSeconds(Seconds).ToString(@"mm\:ss")+" · "+(rate/1000d).ToString("0.#")+" kHz · "+(channels==1?"mono":"estéreo");}
+ }
+ public static Sound Open(string source){
+  int ch,hz,off,len;var b=Load(source,out ch,out hz,out off,out len);
+  var d=new short[len/2];Buffer.BlockCopy(b,off,d,0,len);return new Sound{data=d,rate=hz,channels=ch,origin=Path.GetFullPath(source)};
+ }
+ public static int Process(string source,string dest,double db,bool filter,bool compress){return Analyze(source,dest,db,filter,compress).peak;}
+ public static Clip Analyze(string source,string dest=null,double db=0,bool filter=false,bool compress=false){
+  int channels,hz,offset,len;byte[] b=Load(source,out channels,out hz,out offset,out len);
   var clip=new Clip{file=dest??source,rate=hz,channels=channels,seconds=len/(2d*channels*hz)};
   double gain=Math.Pow(10,Math.Min(24,Math.Max(-24,db))/20),alpha=hz/(hz+2*Math.PI*85);
   var prev=new double[channels];var hp=new double[channels];int peak=0;
@@ -104,30 +149,5 @@ public static class Wave {
   if(string.Equals(Path.GetFullPath(source),Path.GetFullPath(dest),StringComparison.OrdinalIgnoreCase))throw new Exception("Use outro arquivo para a saída.");
   File.WriteAllBytes(dest,b);return clip;
  }
-}
-public sealed class Runner:IDisposable {
- Process proc;
- public bool Running {get{return proc!=null&&!proc.HasExited;}}
- static string Locate(string command){
-  foreach(var item in (Environment.GetEnvironmentVariable("PATH")??"").Split(';')){
-   var root=item.Trim().Trim('"');
-   if(root.Length<3||!Path.IsPathRooted(root))continue;
-   var path=Path.Combine(root,command+".exe");if(File.Exists(path))return path;
-  }
-  throw new Exception("Instale "+command+" e inclua no PATH.");
- }
- public void Start(string program,string file,string extra,Action<string> log){
-  if(Running)throw new Exception("Interrompa o processo atual primeiro.");
-  if(!File.Exists(file))throw new Exception("Arquivo ausente: "+file);
-  Dispose();
-  string args="\""+file+"\""+(extra==null?"":" \""+extra.Replace('\\','/')+"\"");
-  var info=new ProcessStartInfo(Locate(program),args){UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true,WorkingDirectory=Path.GetDirectoryName(file)};
-  var p=new Process{StartInfo=info,EnableRaisingEvents=true};
-  p.OutputDataReceived+=(s,e)=>{if(e.Data!=null)log(e.Data);};
-  p.ErrorDataReceived+=(s,e)=>{if(e.Data!=null)log(e.Data);};
-  p.Exited+=(s,e)=>log("Processo encerrado.");
-  p.Start();proc=p;p.BeginOutputReadLine();p.BeginErrorReadLine();
- }
- public void Dispose(){if(proc!=null){try{if(!proc.HasExited){proc.Kill();proc.WaitForExit(1200);}}catch(InvalidOperationException){}finally{proc.Dispose();proc=null;}}}
 }
 }

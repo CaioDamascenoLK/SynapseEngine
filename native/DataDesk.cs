@@ -75,9 +75,9 @@ public partial class Studio {
  }
  static DataGrid ResultGrid(Database.Result data){
   var g=new DataGrid{IsReadOnly=true,CanUserAddRows=false,AutoGenerateColumns=false,HeadersVisibility=DataGridHeadersVisibility.Column,SelectionUnit=DataGridSelectionUnit.CellOrRowHeader,
-   GridLinesVisibility=DataGridGridLinesVisibility.Horizontal,HorizontalGridLinesBrush=UI.C("#323439"),Background=UI.C("#191B1F"),BorderThickness=new Thickness(0),
-   RowBackground=UI.C("#212328"),AlternatingRowBackground=UI.C("#25282C"),Foreground=UI.C(UI.Ink),RowHeight=31,ColumnHeaderHeight=32,EnableColumnVirtualization=data.columns.Count>32};
-  var h=new Style(typeof(DataGridColumnHeader));h.Setters.Add(new Setter(Control.BackgroundProperty,UI.C("#34383F")));h.Setters.Add(new Setter(Control.ForegroundProperty,UI.C("#CBD3DF")));h.Setters.Add(new Setter(Control.PaddingProperty,new Thickness(10,4,6,4)));g.ColumnHeaderStyle=h;
+   GridLinesVisibility=DataGridGridLinesVisibility.Horizontal,HorizontalGridLinesBrush=UI.C(UI.Edge),Background=UI.C(UI.Base),BorderThickness=new Thickness(0),
+   RowBackground=UI.C(UI.Panel),AlternatingRowBackground=UI.C("#17171A"),Foreground=UI.C(UI.Ink),RowHeight=31,ColumnHeaderHeight=32,EnableColumnVirtualization=data.columns.Count>32};
+  var h=new Style(typeof(DataGridColumnHeader));h.Setters.Add(new Setter(Control.BackgroundProperty,UI.C("#1E1E22")));h.Setters.Add(new Setter(Control.ForegroundProperty,UI.C("#CBD3DF")));h.Setters.Add(new Setter(Control.PaddingProperty,new Thickness(10,4,6,4)));g.ColumnHeaderStyle=h;
   var style=new Style(typeof(TextBlock));style.Setters.Add(new Setter(FrameworkElement.MarginProperty,new Thickness(9,5,5,3)));style.Setters.Add(new Setter(TextBlock.TextTrimmingProperty,TextTrimming.CharacterEllipsis));
   for(int i=0;i<data.columns.Count;i++){
    var col=new DataGridTextColumn{Header=data.columns[i],CanUserSort=false,Binding=new Binding("["+i+"]"){Mode=BindingMode.OneWay,TargetNullValue="NULL"},ElementStyle=style};
@@ -118,7 +118,7 @@ public partial class Studio {
    }
   };filter.TextChanged+=(s,e)=>refresh();refresh();
   var root=Rows(0,-1);panel.Children.Add(root);
-  var query=UI.Input(dbQuery);query.FontFamily=new FontFamily("Consolas");query.FontSize=14;query.Foreground=UI.C("#FFE3A0");query.Height=85;
+  var query=UI.Input(dbQuery);query.FontFamily=UI.Code;query.FontSize=14;query.Foreground=UI.C("#FFE3A0");query.Height=85;
   query.AcceptsReturn=true;query.TextWrapping=TextWrapping.Wrap;query.VerticalScrollBarVisibility=ScrollBarVisibility.Auto;query.VerticalContentAlignment=VerticalAlignment.Top;
   query.TextChanged+=(s,e)=>dbQuery=query.Text;query.PreviewKeyDown+=(s,e)=>{if(e.Key==Key.Enter&&Keyboard.Modifiers.HasFlag(ModifierKeys.Control)){e.Handled=true;RunQuery();}};
   var run=ActionKey("play",executing?"Executando…":"Executar",RunQuery,"Ctrl + Enter",false,true);run.IsEnabled=!executing;

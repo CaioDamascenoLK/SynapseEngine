@@ -1,7 +1,7 @@
-name: Synapse Studio 3.2
+name: Synapse Studio
 on:
   push:
-    branches: [main]
+    branches: ['**']
     paths: ['native/**', '.github/workflows/native.yml', 'modules/host.cjs', 'synapse.ico']
   workflow_dispatch:
 permissions:
@@ -20,9 +20,23 @@ jobs:
         env:
           SYNAPSE_TEST_HOST: "1"
         run: build.cmd
+      - name: TEMP screens
+        if: always()
+        working-directory: native
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Drawing
+          $codec = [System.Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | Where-Object MimeType -eq 'image/jpeg'
+          $q = New-Object System.Drawing.Imaging.EncoderParameters 1
+          $q.Param[0] = New-Object System.Drawing.Imaging.EncoderParameter ([System.Drawing.Imaging.Encoder]::Quality), 88L
+          foreach ($f in Get-ChildItem screen*.png) {
+            $img = [System.Drawing.Image]::FromFile($f.FullName); $m = New-Object IO.MemoryStream; $img.Save($m, $codec, $q); $img.Dispose()
+            $b = [Convert]::ToBase64String($m.ToArray()); $n = 0
+            for ($i = 0; $i -lt $b.Length; $i += 6000) { Write-Host ("@@" + $f.BaseName + "@" + $n + "@" + $b.Substring($i, [Math]::Min(6000, $b.Length - $i))); $n++ }
+          }
       - uses: actions/upload-artifact@v4
         with:
-          name: SynapseStudio-3.2.0-Windows-portatil
+          name: SynapseStudio-3.3.0-Windows-portatil
           path: native/out/
           if-no-files-found: error
       - name: Prepare example
@@ -46,7 +60,7 @@ jobs:
           Get-FileHash installer/*.exe
       - uses: actions/upload-artifact@v4
         with:
-          name: SynapseStudio-3.2.0-Setup
+          name: SynapseStudio-3.3.0-Setup
           path: native/installer/*.exe
           if-no-files-found: error
   android:

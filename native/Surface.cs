@@ -65,8 +65,8 @@ public partial class Studio {
  }
  void TagAt(string name,double x,double y,bool solid=false){
   var txt=UI.T(name,10,solid?Night:"#B6BBC2",solid);txt.Margin=new Thickness(4,1,4,1);
-  txt.FontFamily=new FontFamily("Consolas");
-  UI.At(glass,new Border{Background=UI.C(solid?Amber:"#242629"),Child=txt,CornerRadius=new CornerRadius(2)},x,y);
+  txt.FontFamily=UI.Code;
+  UI.At(glass,new Border{Background=UI.C(solid?Amber:"#1C1C20"),Child=txt,CornerRadius=new CornerRadius(2)},x,y);
  }
  IEnumerable<Tuple<string,Point>> Handles(Rect r){
   foreach(var key in new[]{"nw","n","ne","e","se","s","sw","w"}){
@@ -96,6 +96,9 @@ public partial class Studio {
    TagAt(Math.Round(group.Width)+" × "+Math.Round(group.Height),outer.X+outer.Width/2-32,outer.Bottom+7,true);
   }
   if(gesture=="select"||gesture=="paint"){var m=ScreenRect(marquee);R(m,Amber,Amber,.15);R(m,Amber);}
+  if(P.items.Count==0&&art.Width>260){
+   var tip=UI.T("Arraste um componente da Biblioteca até aqui\nou desenhe com as ferramentas ao lado.",14,P.target=="site"?"#777A82":UI.Muted);tip.TextAlignment=TextAlignment.Center;tip.Width=art.Width;tip.Margin=new Thickness(0);UI.At(glass,tip,art.X,art.Y+art.Height/2-18);
+  }
   if(rulers){
    R(new Rect(0,0,w,18),Line,UI.Panel);R(new Rect(0,0,18,h),Line,UI.Panel);
    int step=1;while(step*zoom<56)step*=2;

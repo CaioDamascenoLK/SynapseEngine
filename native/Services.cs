@@ -34,11 +34,11 @@ public partial class Studio {
  static TextBlock Hint(string text,string ink=UI.Muted){
   var t=UI.T(text,12,ink);t.TextWrapping=TextWrapping.Wrap;t.LineHeight=18;return t;
  }
- static Border Card(UIElement content,string bg="#202226",int pad=12){
+ static Border Card(UIElement content,string bg=UI.Panel,int pad=12){
   return new Border{Background=UI.C(bg),Padding=new Thickness(pad),CornerRadius=new CornerRadius(8),BorderThickness=new Thickness(1),BorderBrush=UI.C(Line),Child=content,Margin=new Thickness(4)};
  }
  static TextBlock Mono(string text,int size=12,string color=UI.Ink){
-  var t=UI.T(text,size,color);t.FontFamily=new FontFamily("Consolas");return t;
+  var t=UI.T(text,size,color);t.FontFamily=UI.Code;return t;
  }
  static Button Side(string icon,string label,Action action,bool selected=false){
   var b=ActionKey(icon,label,action,label,selected);b.HorizontalContentAlignment=HorizontalAlignment.Left;b.Height=31;return b;
@@ -53,26 +53,26 @@ public partial class Studio {
  }
  static string SizeLabel(long v){return v>1048575?(v/1048576d).ToString("0.0")+" MB":v>1023?(v/1024d).ToString("0.0")+" KB":v+" B";}
  void LogDock(){
-  dockBar.Children.Add(ActionKey("code",page==1?"Console de execução":"Console",()=>console.ScrollToEnd(),"Fim do registro",true));
+  dockBar.Children.Add(TabKey("code",page==1?"Console de execução":"Console",()=>console.ScrollToEnd(),true));
   dockBar.Children.Add(Rule(true));dockBar.Children.Add(ActionKey("copy","Copiar",()=>{if(console.Text.Length>0)Clipboard.SetText(console.Text);}));
   dockBar.Children.Add(ActionKey("trash","Limpar",()=>console.Clear()));dockBody.Child=console;
  }
  void Services(){
   var panel=new Grid{Margin=new Thickness(11),MinWidth=410,MinHeight=340};
-  viewport.Padding=new Thickness(0);viewport.Background=UI.C("#151619");viewport.Content=panel;
+  viewport.Padding=new Thickness(0);viewport.Background=UI.C(UI.Base);viewport.Content=panel;
   var name=new[]{"EZhost","SQLite","EZvoice","Scripts"}[page-3];
-  heads.Children.Add(Glyph(sectionIcons[page],Amber,17));heads.Children.Add(UI.T(name,14,UI.Ink,true));
+  heads.Children.Add(Heading(name,Glyph(sectionIcons[page],Amber,16)));rightHead.Children.Add(Heading("Detalhes"));
   if(page==3)ServerDesk(panel);else if(page==4)DataDesk(panel);else if(page==5)AudioDesk(panel);else {
    Head(left,"INTERPRETADORES");left.Children.Add(Hint("Node.js  ·  .js, .mjs, .cjs\nPython  ·  .py"));
    Head(right,"SESSÃO");right.Children.Add(Side("x","Parar script",()=>{script.Dispose();Redraw();}));
    var info=new StackPanel{VerticalAlignment=VerticalAlignment.Center,MaxWidth=475};
    info.Children.Add(UI.T("Executar um script local",21,UI.Ink,true));info.Children.Add(Hint("O arquivo executa com os acessos da sua conta. Revise o código antes de confirmar. A saída aparece no console."));
-   info.Children.Add(UI.B("Selecionar arquivo…",()=>{
+   var choose=ActionKey("folder","Selecionar arquivo",()=>{
     var f=FilePick("Script|*.py;*.js;*.mjs;*.cjs");if(f==null)return;
     string program=Path.GetExtension(f).ToLowerInvariant()==".py"?"python":"node";
     if(MessageBox.Show("Executar este arquivo com "+program+"?\n"+f,"Revisar script",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
     script.Start(program,f,null,Log);Redraw();
-   },true));panel.Children.Add(Card(info));
+   },"",false,true);choose.HorizontalAlignment=HorizontalAlignment.Left;choose.Margin=new Thickness(5,10,0,0);info.Children.Add(choose);panel.Children.Add(Card(info,UI.Panel,22));
   }
  }
  const string url="http://127.0.0.1:8788/";

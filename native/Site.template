@@ -26,7 +26,7 @@ function runtime(p,root,pick,selected,trace){
    let v=valueOf(c.from),n=c.steps.find(x=>x.key==='from')
    const move=id=>c.steps.find(x=>x.id===id)
    const num=x=>{
-     const t=String(x).trim().replace(',','.')
+     const t=String(x).trim().replace(/\s*°[CF]$/,'').replace(',','.')
      if(!t||!Number.isFinite(Number(t)))throw Error('Era esperado um número.')
      return Number(t)
    }
@@ -72,12 +72,17 @@ function runtime(p,root,pick,selected,trace){
        default:return processValue(key,v,out)
      }
    }
-   for(let i=0;i<52;i++){
+   for(let i=0;i<66;i++){
      if(n.key==='to'){if(out.dataset.progress)meter(out,num(v));else out.append(String(v));return}
      let next=n.next
      if(n.key!=='from'){
        const arg=n.ref?valueOf(n.ref):n.arg||''
        if(n.key==='if')next=num(v)>=num(arg)?n.next:n.other
+       else if(n.key==='eq'){
+        const a=String(v).trim(),b=String(arg).trim(),x=Number(a.replace(',','.')),y=Number(b.replace(',','.'))
+        next=(a&&b&&Number.isFinite(x)&&Number.isFinite(y)?x===y:a.toLocaleLowerCase()===b.toLocaleLowerCase())?n.next:n.other
+       }
+       else if(n.key==='has')next=String(v).toLocaleLowerCase().includes(String(arg).toLocaleLowerCase())?n.next:n.other
        else if(['settext','setcolor','show','alpha'].includes(n.key)){
         const host=nodes.get(n.target).closest('article > *'), val=arg||String(v)
         if(n.key==='settext')host.textContent=val
@@ -292,7 +297,7 @@ async function processValue(op,v,out){
    if(!v||!Number.isFinite(n))throw Error('Digite um número válido.')
    const f=op==='cf',result=f?n*1.8+32:(n-32)/1.8
    if(!Number.isFinite(result))throw Error('Número fora do limite.')
-   return result.toLocaleString('pt-BR',{maximumFractionDigits:4})+(f?' °F':' °C')
+   return result.toLocaleString('pt-BR',{maximumFractionDigits:4,useGrouping:false})+(f?' °F':' °C')
  }
  const clamp=x=>Math.max(0,Math.min(100,x))
  function meter(el,value){
@@ -315,7 +320,7 @@ async function processValue(op,v,out){
    if(c.kind==='progress'){el.dataset.progress=c.label||' ';meter(el,c.value)}
    if(['select','slider','check','multiline'].includes(c.kind)){
      const input=document.createElement(c.kind==='select'?'select':c.kind==='multiline'?'textarea':'input')
-     if(c.kind==='select')for(const txt of c.options.replaceAll('\\r','').split('\\n').slice(0,100))input.add(new Option(txt,txt))
+     if(c.kind==='select')for(const txt of c.options.replaceAll('\r','').split('\n').slice(0,100))input.add(new Option(txt,txt))
      if(c.kind==='slider'){input.type='range';input.value=clamp(c.value);const name=el.firstChild||el.appendChild(document.createTextNode(''));input.oninput=()=>name.textContent=c.label+'    '+input.value;input.oninput()}
      if(c.kind==='check'){input.type='checkbox';input.checked=!!c.value}
      if(c.kind==='multiline')input.placeholder=c.hint||''
