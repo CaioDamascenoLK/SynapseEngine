@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Threading;
+using System.Collections.Concurrent;
 using System.Text;
 using System.Web.Script.Serialization;
 
@@ -109,23 +111,55 @@ public class Engine {
  public static bool Output(Item i){return i!=null&&(i.kind=="out"||i.kind=="progress");}
  public static bool Effect(string key){return key=="settext"||key=="setcolor"||key=="show"||key=="alpha";}
  public static bool Accepts(string op,Item i){return i!=null&&(op!="settext"||new[]{"text","title","out","link","button"}.Contains(i.kind));}
+ // As duas chegam na thread que executa. Quem desenha a tela precisa voltar para ela.
  public Action<Node,string> Change;
+ public Action<Item,Node,Val> Trace;
+ public Func<string,string,string> SaveAs;
  public static string[] Options(Item c){return (c.options??"").Replace("\r","").Split('\n').Take(100).ToArray();}
  public static double Percent(double value){return Math.Min(100,Math.Max(0,value));}
  public static string Initial(Item c){return c.kind=="slider"?F(Percent(c.value)):c.kind=="select"?Options(c).First():c.kind=="check"?(c.value==0?"0":"1"):"";}
 
- public static readonly Dictionary<string,string> Ops=new Dictionary<string,string>{
- {"settext","Definir texto"},{"setcolor","Cor de fundo"},{"show","Visibilidade"},{"alpha","Opacidade"},{"round","Arredondar"},{"abs","Valor absoluto"},
- {"cf","°C → °F"},{"fc","°F → °C"},{"plus","Somar"},{"minus","Subtrair"},{"times","Multiplicar"},{"divide","Dividir"},{"if","Se ≥ / Senão"},{"join","Adicionar texto"},{"trim","Remover espaços"},{"upper","Maiúsculas"},{"lower","Minúsculas"},{"count","Contar caracteres"},{"repeat","Repetir texto"},{"set","Guardar variável"},{"get","Ler variável"},{"call","Chamar função"},{"url","Codificar URL"},{"sonar","Sonar · Absorção"},{"db","Endereço MySQL"},{"bars","Código 128C"},{"hash","Arquivo · SHA-256"},{"read","Arquivo · Ler UTF-8"}};
+ public static readonly Dictionary<string,string> Ops=Op.All.ToDictionary(o=>o.key,o=>o.name);
  public readonly Project P;
- readonly Dictionary<string,string> globals=new Dictionary<string,string>();
- public Action<Node> Trace;
+ readonly ConcurrentDictionary<string,Val> globals=new ConcurrentDictionary<string,Val>();
  public Engine(Project p){P=p;}
- public static double Num(string s){
-  double v;
-  if(!double.TryParse((s??"").Trim().Replace(',','.'),NumberStyles.Float,CultureInfo.InvariantCulture,out v)||double.IsInfinity(v)||double.IsNaN(v))throw new Exception("Digite um número válido.");
-  return v;
+ public static bool Branch(Node n){var o=Op.Get(n.key);return o!=null&&o.branch;}
+ public static bool Heavy(Item b){return b.graph!=null&&b.graph.Any(n=>{var o=Op.Get(n.key);return o!=null&&o.slow;});}
+ public static Kind Source(Item i){return i==null?Kind.Any:i.kind=="file"?Kind.File:i.kind=="slider"||i.kind=="check"?Kind.Number:Kind.Text;}
+ public static Kind Wants(Item b,Node n,Project p){
+  if(n.key=="from")return Kind.Any;
+  if(n.key=="to"){var d=p.Find(b.to);return d!=null&&d.kind=="progress"?Kind.Number:Kind.Any;}
+  var o=Op.Get(n.key);return o==null?Kind.Any:o.from;
  }
+ // Tipo que sai de cada nó. Aceita grafos incompletos, porque o editor pergunta enquanto se desenha.
+ public Dictionary<int,Kind> Types(Item b){Dictionary<int,Kind> arriving;return Types(b,out arriving);}
+ public Dictionary<int,Kind> Types(Item b,out Dictionary<int,Kind> arriving){
+  var made=new Dictionary<int,Kind>();var came=new Dictionary<int,Kind>();var open=new HashSet<int>();
+  Func<Node,Kind> give=null,take=null;
+  take=n=>{
+   Kind k;if(came.TryGetValue(n.id,out k))return k;
+   var kinds=b.graph.Where(x=>x.next==n.id||Branch(x)&&x.other==n.id).Select(give).Distinct().ToList();
+   return came[n.id]=kinds.Count==1?kinds[0]:Kind.Any;
+  };
+  give=n=>{
+   Kind k;if(made.TryGetValue(n.id,out k))return k;
+   if(!open.Add(n.id))return Kind.Any;
+   var o=Op.Get(n.key);
+   if(n.key=="from")k=Source(P.Find(b.from));
+   else if(n.key=="get"&&!(n.arg??"").StartsWith("@")){
+    var kinds=b.graph.Where(x=>x.key=="set"&&x.arg==n.arg).Select(take).Distinct().ToList();k=kinds.Count==1?kinds[0]:Kind.Any;
+   }else k=o==null?Kind.Any:o.same?take(n):o.to;
+   open.Remove(n.id);return made[n.id]=k;
+  };
+  foreach(var n in b.graph){give(n);take(n);}
+  arriving=came;return made;
+ }
+ public static string Title(Node n){return n.key=="from"?"Entrada":n.key=="to"?"Saída":Ops.ContainsKey(n.key)?Ops[n.key]:n.key;}
+ public static string Mismatch(Kind has,Node n,Kind wants){return "\""+Title(n)+"\" espera "+Kinds.Name(wants).ToLowerInvariant()+", mas está recebendo "+Kinds.Name(has).ToLowerInvariant()+".";}
+ public static bool TryNum(string s,out double v){
+  return double.TryParse((s??"").Trim().Replace(',','.'),NumberStyles.Float,CultureInfo.InvariantCulture,out v)&&!double.IsInfinity(v)&&!double.IsNaN(v);
+ }
+ public static double Num(string s){double v;if(!TryNum(s,out v))throw new Exception("Digite um número válido.");return v;}
  public static string F(double n){if(double.IsInfinity(n)||double.IsNaN(n))throw new Exception("Resultado fora do limite.");return n.ToString("0.########",CultureInfo.InvariantCulture);}
  public static bool EndsBars(Item b){return b.graph.Any(n=>n.key=="bars");}
  public void Check(){
@@ -138,11 +172,10 @@ public class Engine {
    var first=c.graph.SingleOrDefault(x=>x.key=="from");
    if(first==null||c.graph.Count(x=>x.key=="to")!=1)throw new Exception("Entrada ou saída ausente.");
    var seen=new HashSet<int>();var active=new HashSet<int>();
-   Action<int,bool> visit=null;
-   visit=(id,file)=>{
+   Action<int> visit=null;
+   visit=id=>{
     var n=c.graph.Find(t=>t.id==id);
     if(n==null||n.key=="from"||active.Contains(id))throw new Exception(c.label+" · fio ausente ou ciclo.");
-    if(file!=(n.key=="hash"||n.key=="read"))throw new Exception("Entrada de arquivo incompatível.");
     if(!seen.Add(id)||n.key=="to")return;
     if(!Ops.ContainsKey(n.key))throw new Exception("Operação indisponível: "+n.key);
     if(n.@ref>0&&!P.items.Any(x=>x.id==n.@ref&&Input(x)))throw new Exception("Segundo campo ausente.");
@@ -150,61 +183,128 @@ public class Engine {
     if(n.key=="bars"&&dst.kind=="progress")throw new Exception("Use uma saída de texto para o código de barras.");
     if(n.key=="call"&&!P.functions.Any(f=>f.name==n.arg))throw new Exception("Função ausente: "+n.arg);
     if(n.key=="bars"&&!c.graph.Any(x=>x.key=="to"&&x.id==n.next))throw new Exception("Conecte o código de barras diretamente à saída.");
-    active.Add(id);visit(n.next,false);
-    if(n.key=="if"){if(n.other==n.next)throw new Exception("Separe os caminhos da condição.");visit(n.other,false);}
+    active.Add(id);visit(n.next);
+    if(Branch(n)){if(n.other==n.next)throw new Exception("Separe os caminhos da condição.");visit(n.other);}
     active.Remove(id);
    };
-   visit(first.next,src.kind=="file");
+   visit(first.next);
    if(seen.Count+1!=c.graph.Count)throw new Exception("Há nós desconectados.");
+   Dictionary<int,Kind> arriving;Types(c,out arriving);
+   foreach(var n in c.graph)if(!Kinds.Fits(arriving[n.id],Wants(c,n,P)))throw new Exception(c.label+" · "+Mismatch(arriving[n.id],n,Wants(c,n,P)));
   }
  }
- public bool ShowBars;
- public string Run(Item b,Dictionary<int,string> fields){
-  var local=new Dictionary<string,string>();var v=fields[b.from];ShowBars=false;
+ public string Run(Item b,Dictionary<int,string> fields){return Eval(b,fields.ToDictionary(f=>f.Key,f=>Val.Of(f.Value))).ToString();}
+ static bool Same(Val v,string arg){
+  double a,b;var text=v.Text.Trim();arg=arg.Trim();
+  if(v.Type==Kind.Number&&TryNum(arg,out b))return v.Number==b;
+  if(TryNum(text,out a)&&TryNum(arg,out b))return a==b;
+  return string.Equals(text,arg,StringComparison.CurrentCultureIgnoreCase);
+ }
+ static bool Holds(string text,string arg){return (text??"").IndexOf(arg,StringComparison.CurrentCultureIgnoreCase)>=0;}
+ static bool Yes(Node n,Val v,string arg){
+  if(n.key=="if")return v.Number>=Num(arg);
+  if(n.key=="eq")return Same(v,arg);
+  return v.Type==Kind.Table?v.Table.rows.Any(r=>r.Any(c=>Holds(c,arg))):v.Type==Kind.List?v.List.Any(c=>Holds(c,arg)):Holds(v.Text,arg);
+ }
+ public Val Eval(Item b,IDictionary<int,Val> fields,CancellationToken stop=default(CancellationToken)){
+  var local=new ConcurrentDictionary<string,Val>();var v=fields[b.from];
   var n=b.graph.First(x=>x.key=="from");
   for(int i=0;i<66;i++){
-   if(Trace!=null)Trace(n);
-   if(n.key=="to")return v;
-   int next=n.next;string arg=n.@ref>0?fields[n.@ref.Value]:n.arg??"";
-   if(n.key=="if"){if(Num(v)<Num(arg))next=n.other;}
-   else if(Effect(n.key)){
-    string val=string.IsNullOrEmpty(arg)?v:arg;
-    if(n.key=="setcolor"&&!System.Text.RegularExpressions.Regex.IsMatch(val,"^#[0-9A-Fa-f]{6}$"))throw new Exception("Use uma cor #RRGGBB.");
-    if(n.key=="show"||n.key=="alpha")Num(val);
-    if(Change!=null)Change(n,val);
-   }
-   else if(n.key=="call"){
-    foreach(var step in P.functions.First(f=>f.name==arg).steps){
-     if(!new[]{"trim","upper","lower","count","url","plus","minus","times","divide","join","repeat"}.Contains(step.key))throw new Exception("Operação de função inválida.");
-     v=Apply(step.key,v,step.arg??"",local);
+   stop.ThrowIfCancellationRequested();
+   int next=n.next;string arg=n.@ref>0?fields[n.@ref.Value].Text:n.arg??"";
+   try{
+    if(Branch(n)){if(!Yes(n,v,arg))next=n.other;}
+    else if(Effect(n.key)){
+     string val=string.IsNullOrEmpty(arg)?v.Text:arg;
+     if(n.key=="setcolor"&&!System.Text.RegularExpressions.Regex.IsMatch(val,"^#[0-9A-Fa-f]{6}$"))throw new Exception("Use uma cor #RRGGBB.");
+     if(n.key=="show"||n.key=="alpha")Num(val);
+     if(Change!=null)Change(n,val);
     }
-   }else if(n.key=="read"||n.key=="hash"){
-    if(n!=b.graph.First(x=>x.id==b.graph.First(y=>y.key=="from").next)||P.Find(b.from).kind!="file"||!File.Exists(v))throw new Exception("Selecione um arquivo.");
-    if(n.key=="read"){if(new FileInfo(v).Length>2000000)throw new Exception("Limite de 2 MB.");v=File.ReadAllText(v);}
-    else using(var h=System.Security.Cryptography.SHA256.Create())using(var s=File.OpenRead(v))v=BitConverter.ToString(h.ComputeHash(s)).Replace("-","").ToLowerInvariant();
-   }else if(n.key!="from")v=Apply(n.key,v,arg,local);
+    else if(n.key=="call"){
+     foreach(var step in P.functions.First(f=>f.name==arg).steps){
+      if(!new[]{"trim","upper","lower","count","url","plus","minus","times","divide","join","repeat"}.Contains(step.key))throw new Exception("Operação de função inválida.");
+      v=Apply(step.key,v,step.arg??"",local);
+     }
+    }else if(n.key!="from"&&n.key!="to")v=Apply(n.key,v,arg,local);
+   }catch(OperationCanceledException){throw;}
+   catch(Exception ex){throw new Exception(Title(n)+" · "+ex.Message,ex);}
+   if(Trace!=null)Trace(b,n,v);
+   if(n.key=="to")return v;
    n=b.graph.First(x=>x.id==next);
   }
   throw new Exception("Limite do grafo.");
  }
- string Apply(string op,string v,string a,Dictionary<string,string> local){
+ string Ask(string name,string fallback,string filter){
+  if(SaveAs==null)throw new Exception("Salvar arquivos só funciona no aplicativo.");
+  name=string.Concat((name??"").Split(Path.GetInvalidFileNameChars())).Trim();
+  var path=SaveAs(name==""?fallback:name,filter);if(string.IsNullOrEmpty(path))throw new OperationCanceledException();return path;
+ }
+ Val Apply(string op,Val v,string a,ConcurrentDictionary<string,Val> local){
   var vars=a.StartsWith("@")?globals:local;
-  if(v.Length>2000000)throw new Exception("Texto muito longo.");
+  if(v.Type==Kind.Text&&v.Text.Length>2000000)throw new Exception("Texto muito longo.");
   switch(op){
-   case "round":return F(Math.Floor(Num(v)+.5));case "abs":return F(Math.Abs(Num(v)));
-   case "plus":return F(Num(v)+Num(a));case "minus":return F(Num(v)-Num(a));
-   case "times":return F(Num(v)*Num(a));case "divide":if(Num(a)==0)throw new Exception("Divisão por zero.");return F(Num(v)/Num(a));
-   case "cf":return F(Num(v)*1.8+32)+" °F";case "fc":return F((Num(v)-32)/1.8)+" °C";
-   case "upper":return v.ToUpperInvariant();case "lower":return v.ToLowerInvariant();case "trim":return v.Trim();
-   case "count":return new StringInfo(v).LengthInTextElements.ToString();case "join":return v+a;case "url":return Uri.EscapeDataString(v);
-   case "set":vars[a]=v;return v;case "get":return vars[a];
-   case "repeat":int k=int.Parse(a);if(k<1||k>100||v.Length*k>1000000)throw new Exception("Repetição fora do limite.");return string.Concat(Enumerable.Repeat(v,k));
-   case "db":int port=int.Parse(v);if(port<1024||port>65535)throw new Exception("Porta inválida.");return "mysql://127.0.0.1:"+port+"/";
-   case "sonar":var d=v.Split(new[]{' ',';'},StringSplitOptions.RemoveEmptyEntries).Select(Num).ToArray();
+   case "round":return Val.Of(Math.Floor(v.Number+.5),v.Unit);case "abs":return Val.Of(Math.Abs(v.Number),v.Unit);
+   case "plus":return Val.Of(v.Number+Num(a),v.Unit);case "minus":return Val.Of(v.Number-Num(a),v.Unit);
+   case "times":return Val.Of(v.Number*Num(a),v.Unit);case "divide":if(Num(a)==0)throw new Exception("Divisão por zero.");return Val.Of(v.Number/Num(a),v.Unit);
+   case "cf":return Val.Of(v.Number*1.8+32," °F");case "fc":return Val.Of((v.Number-32)/1.8," °C");
+   case "upper":return v.Text.ToUpperInvariant();case "lower":return v.Text.ToLowerInvariant();case "trim":return v.Text.Trim();
+   case "count":return Val.Of(new StringInfo(v.Text).LengthInTextElements);case "join":return v.Text+a;case "url":return Uri.EscapeDataString(v.Text);
+   case "set":if(a=="")throw new Exception("Dê um nome para a variável.");vars[a]=v;return v;
+   case "get":Val kept;if(!vars.TryGetValue(a,out kept))throw new Exception("Nada foi guardado em \""+a+"\".");return kept;
+   case "repeat":int k=(int)Num(a);var text=v.Text;if(k<1||k>100||text.Length*(long)k>1000000)throw new Exception("Repetição fora do limite.");return string.Concat(Enumerable.Repeat(text,k));
+
+   case "split":
+    var body=v.Text.Replace("\r\n","\n");
+    return Val.Of(body.Split(new[]{a==""?"\n":a},StringSplitOptions.None).Select(x=>x.Trim()).Where(x=>x!=""));
+   case "glue":return string.Join(a,v.List);
+   case "size":return Val.Of(v.List.Count);
+   case "item":
+    var all=v.List;int at=(int)Num(a);at=at<0?all.Count+at:at-1;
+    if(at<0||at>=all.Count)throw new Exception("A lista tem "+all.Count+(all.Count==1?" item.":" itens."));return all[at];
+   case "sort":
+    double x0;var plain=v.List;
+    return plain.All(x=>TryNum(x,out x0))?Val.Of(plain.OrderBy(Num)):Val.Of(plain.OrderBy(x=>x,StringComparer.CurrentCultureIgnoreCase));
+   case "keep":return Val.Of(v.List.Where(x=>Holds(x,a)));
+   case "unique":return Val.Of(v.List.Distinct(StringComparer.CurrentCultureIgnoreCase));
+   case "total":return Val.Of(v.List.Sum(x=>Num(x)));
+   case "csv":return Val.Of(Sheet.Parse(v.Text));
+   case "column":
+    var sheet=v.Table;int col=sheet.columns.FindIndex(x=>string.Equals(x,a.Trim(),StringComparison.CurrentCultureIgnoreCase));
+    if(col<0)throw new Exception("Coluna \""+a+"\" não existe. Tem: "+string.Join(", ",sheet.columns.Take(8))+".");
+    return Val.Of(sheet.rows.Select(r=>r[col]??""));
+
+   case "filename":return Path.GetFileName(v.Path);
+   case "read":if(new FileInfo(v.Path).Length>2000000)throw new Exception("Limite de 2 MB.");return File.ReadAllText(v.Path);
+   case "hash":using(var h=System.Security.Cryptography.SHA256.Create())using(var s=File.OpenRead(v.Path))return BitConverter.ToString(h.ComputeHash(s)).Replace("-","").ToLowerInvariant();
+   case "savetext":
+    bool grid=v.Type==Kind.Table;var content=v.Text;
+    var dest=Ask(a,grid?"tabela.csv":"resultado.txt",grid?"Tabela CSV|*.csv|Texto|*.txt":"Texto|*.txt|Todos|*.*");
+    File.WriteAllText(dest,content.Replace("\r\n","\n").Replace("\n",Environment.NewLine),new UTF8Encoding(grid));return Val.OfFile(dest);
+   case "sql":
+    if(!System.Text.RegularExpressions.Regex.IsMatch(a,@"^\s*(select|with)\b",System.Text.RegularExpressions.RegexOptions.IgnoreCase))throw new Exception("Use uma consulta que comece com SELECT.");
+    using(var db=new Database(v.Path)){
+     db.Query("PRAGMA query_only=ON");var found=db.Read(a);var t=new Sheet{limited=found.limited};
+     t.columns.AddRange(found.columns);t.rows.AddRange(found.rows);return Val.Of(t);
+    }
+
+   case "wav":return Val.Of(Wave.Open(v.Path));
+   case "gain":return Val.Of(v.Audio.Gain(Num(a)));
+   case "lowcut":return Val.Of(v.Audio.LowCut());
+   case "squeeze":return Val.Of(v.Audio.Squeeze());
+   case "peak":return Val.Of(v.Audio.Normalize(Num(a)));
+   case "mono":return Val.Of(v.Audio.Mono());
+   case "length":return Val.Of(Math.Round(v.Audio.Seconds,2)," s");
+   case "savewav":
+    var sound=v.Audio;var target=Ask(a,"audio-tratado.wav","WAV PCM|*.wav");
+    if(string.Equals(Path.GetFullPath(target),sound.origin,StringComparison.OrdinalIgnoreCase))throw new Exception("Escolha outro nome para preservar o original.");
+    sound.Save(target);return Val.OfFile(target);
+
+   case "db":int port=(int)v.Number;if(port<1024||port>65535)throw new Exception("Porta inválida.");return "mysql://127.0.0.1:"+port+"/";
+   case "sonar":var d=v.Text.Split(new[]{' ',';'},StringSplitOptions.RemoveEmptyEntries).Select(Num).ToArray();
     if(d.Length!=4||d.Any(x=>x<=0))throw new Exception("RT60, comprimento, largura, altura.");
     var volume=d[1]*d[2]*d[3];var area=2*(d[1]*d[2]+d[1]*d[3]+d[2]*d[3]);
     return F(volume)+" m³ · "+F(area)+" m² · α ≈ "+F(Math.Round(Math.Min(1,.161*volume/(d[0]*area)),3));
-   case "bars":Bars(v);ShowBars=true;return v;
+   case "bars":Bars(v.Text);var code=Val.Of(v.Text);code.Bars=true;return code;
    default:throw new Exception("Operação inválida: "+op);
   }
  }

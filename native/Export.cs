@@ -28,6 +28,12 @@ public class Exporter {
  public static void Write(Project p,int target,string folder,string root){
   new Engine(p).Check();
   if(Directory.Exists(folder)&&Directory.EnumerateFileSystemEntries(folder).Any())throw new Exception("A pasta de destino deve estar vazia.");
+  if(target==1)foreach(var i in p.items.Where(i=>i.graph!=null)){
+   var only=i.graph.Select(n=>Op.Get(n.key)).FirstOrDefault(o=>o!=null&&!o.web);
+   if(only!=null)throw new Exception("\""+only.name+"\" ainda só funciona no aplicativo Windows. Exporte como Windows ou tire o nó de \""+i.label+"\".");
+   var source=p.Find(i.from);
+   if(source!=null&&source.kind=="file"&&!i.graph.Any(n=>(n.key=="read"||n.key=="hash")&&i.graph.Any(f=>f.key=="from"&&f.next==n.id)))throw new Exception("No site, um arquivo precisa entrar em Ler texto ou SHA-256.");
+  }
   if(target==2){
    foreach(var i in p.items){
     if(!new[]{"title","text","field","button","out"}.Contains(i.kind))throw new Exception("Android não suporta "+i.kind);
