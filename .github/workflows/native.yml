@@ -20,20 +20,6 @@ jobs:
         env:
           SYNAPSE_TEST_HOST: "1"
         run: build.cmd
-      - name: TEMP screens
-        if: always()
-        working-directory: native
-        shell: pwsh
-        run: |
-          Add-Type -AssemblyName System.Drawing
-          $codec = [System.Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | Where-Object MimeType -eq 'image/jpeg'
-          $q = New-Object System.Drawing.Imaging.EncoderParameters 1
-          $q.Param[0] = New-Object System.Drawing.Imaging.EncoderParameter ([System.Drawing.Imaging.Encoder]::Quality), 88L
-          foreach ($f in Get-ChildItem screen*.png) {
-            $img = [System.Drawing.Image]::FromFile($f.FullName); $m = New-Object IO.MemoryStream; $img.Save($m, $codec, $q); $img.Dispose()
-            $b = [Convert]::ToBase64String($m.ToArray()); $n = 0
-            for ($i = 0; $i -lt $b.Length; $i += 6000) { Write-Host ("@@" + $f.BaseName + "@" + $n + "@" + $b.Substring($i, [Math]::Min(6000, $b.Length - $i))); $n++ }
-          }
       - uses: actions/upload-artifact@v4
         with:
           name: SynapseStudio-3.3.0-Windows-portatil
@@ -85,3 +71,26 @@ jobs:
           name: Conversor-Android-demo-debug
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
+  # Publica a versão do setup.iss quando ela chega na main. Se a release já existe, não mexe nela.
+  release:
+    needs: [windows, android]
+    if: ${{ github.ref == 'refs/heads/main' && github.event_name == 'push' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          path: pronto
+      - name: Publish
+        run: |
+          v=$(sed -n 's/^AppVersion=//p' native/setup.iss | tr -d '\r')
+          if gh release view "v$v" >/dev/null 2>&1; then echo "v$v já publicada"; exit 0; fi
+          (cd "pronto/SynapseStudio-$v-Windows-portatil" && zip -qr "../../SynapseStudio-$v-portatil.zip" .)
+          gh release create "v$v" --target "$GITHUB_SHA" --title "Synapse Studio $v" --generate-notes "pronto/SynapseStudio-$v-Setup/"*.exe "SynapseStudio-$v-portatil.zip"
