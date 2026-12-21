@@ -52,7 +52,7 @@ public partial class Studio {
   if(Current==null||Current.graph==null||flow.ActualWidth<10||flow.ActualHeight<10)return;
   var r=NodeBounds(Current.graph.Where(n=>!selectionOnly||nodesChosen.Contains(n.id)));
   if(r.IsEmpty)return;
-  graphZoom=Math.Max(.0001,Math.Min(1.18,Math.Min((flow.ActualWidth-86)/r.Width,(flow.ActualHeight-108)/r.Height)));
+  graphZoom=Math.Max(.0001,Math.Min(1.18,Math.Min((flow.ActualWidth-56)/r.Width,(flow.ActualHeight-108)/r.Height)));
   gx=(flow.ActualWidth-r.Width*graphZoom)/2-r.X*graphZoom;
   gy=(flow.ActualHeight-r.Height*graphZoom)/2-r.Y*graphZoom;
   frameGraph=false;TransformFlow();

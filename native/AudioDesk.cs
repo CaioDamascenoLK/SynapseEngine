@@ -113,8 +113,8 @@ public partial class Studio {
    if(!audioBusy&&original.peak>0)preset(Math.Round(2*Math.Min(24,Math.Max(-24,-1-20*Math.Log10(original.peak/32768d))))/2,false,false);
   }));
   right.Children.Add(Rule());Head(right,"PROCESSAMENTO");
-  right.Children.Add(Side(hp?"check":"rect","Passa-altas · 85 Hz",()=>preset(dbGain,!hp,compress),hp));
-  right.Children.Add(Side(compress?"check":"rect","Compressor · 4:1",()=>preset(dbGain,hp,!compress),compress));
+  Pair(right,"Passa-altas",UI.Row(Switch(hp,()=>preset(dbGain,!hp,compress)),UI.T("85 Hz",12,UI.Muted)));
+  Pair(right,"Compressor",UI.Row(Switch(compress,()=>preset(dbGain,hp,!compress)),UI.T("4:1",12,UI.Muted)));
   right.Children.Add(Rule());Head(right,"NÍVEL DE SAÍDA");
   var level=Mono("",18);right.Children.Add(level);
   var warning=Hint("");right.Children.Add(warning);

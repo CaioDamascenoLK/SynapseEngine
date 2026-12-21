@@ -107,7 +107,7 @@ public partial class Studio {
   Head(left,"EXPLORADOR");
   left.Children.Add(Side("database","Catálogo de exemplo",()=>{if(!executing){ExampleDb();Redraw();}},sample));
   left.Children.Add(Hint(sample?"Dados fictícios. Esta cópia é descartada ao fechar o Studio.":Path.GetFileName(databasePath)));
-  var filter=UI.Input("");filter.ToolTip="Filtrar tabelas e visões";left.Children.Add(filter);var listing=new StackPanel();left.Children.Add(listing);
+  var filter=UI.Input("");filter.ToolTip="Filtrar tabelas e visões";left.Children.Add(Searchable(filter,"Buscar tabela"));var listing=new StackPanel();left.Children.Add(listing);
   Action refresh=()=>{
    listing.Children.Clear();
    foreach(var kind in new[]{"table","view"}){

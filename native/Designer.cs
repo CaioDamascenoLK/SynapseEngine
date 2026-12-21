@@ -48,7 +48,7 @@ public partial class Studio {
   }
   var b=Current;
   if(b==null){
-   rightHead.Children.Add(Heading("Fluxo"));right.Children.Add(Section("Como funciona","rune",Amber));((Panel)right.Children[1]).Children.Add(Hint("Cada botão tem um fluxo. O valor sai de um campo, passa pelos nós e chega numa saída."));
+   rightHead.Children.Add(Heading("Fluxo"));Section("Como funciona","rune",Amber).Children.Add(Hint("Cada botão tem um fluxo. O valor sai de um campo, passa pelos nós e chega numa saída."));
    stageHost.Child=new Border{Background=UI.Dots(),Child=Blank("rune","Nenhum evento ainda","As Sinapses moram dentro dos botões. Crie um formulário pronto ou desenhe um botão no Design.",ActionKey("plus","Criar formulário",InsertForm,"",false,true),ActionKey("ui","Ir para o Design",()=>{page=DesignPage;Redraw();}))};
    return;
   }
@@ -135,7 +135,9 @@ public partial class Studio {
   Result last;if(results.TryGetValue(b.id+":"+n.id,out last))Pair(box,"Último valor",new TextBlock{Text=last.Text,TextWrapping=TextWrapping.Wrap,FontSize=12.5,Foreground=UI.C(Kinds.Ink(last.Type)),Margin=new Thickness(6,6,2,6)});
   var kill=ActionKey("trash","Remover nó",()=>{nodesChosen.Clear();nodesChosen.Add(n.id);DeleteNodes();},"Del");kill.HorizontalAlignment=HorizontalAlignment.Left;kill.Margin=new Thickness(0,7,0,0);box.Children.Add(kill);
  }
- static string LayerName(Item t){var s=string.IsNullOrWhiteSpace(t.layer)?t.label:t.layer;return s.Split('\n')[0]+"  ·  "+t.id;}
+ static string PlainName(Item t){return (string.IsNullOrWhiteSpace(t.layer)?t.label:t.layer).Split('\n')[0];}
+ // O número só aparece quando duas camadas têm o mesmo nome.
+ string LayerName(Item t){var s=PlainName(t);return P.items.Any(x=>x!=t&&PlainName(x)==s)?s+"  ·  "+t.id:s;}
  void SelectField(Panel p,Item b,bool input){
   var fields=P.items.Where(x=>input?(Engine.Input(x)||x.kind=="file"):Engine.Output(x)).ToList();
   Pair(p,input?"Entrada":"Saída",Pick(new[]{input?"Escolher entrada":"Escolher saída"}.Concat(fields.Select(LayerName)),fields.FindIndex(x=>x.id==(input?b.from:b.to))+1,i=>{int id=i<=0?0:fields[i-1].id;if(input)b.from=id;else b.to=id;Commit();}));

@@ -98,9 +98,9 @@ public partial class Studio {
  }
  // Dois modelos que mostram o fio com tipos: áudio de ponta a ponta e texto virando lista.
  static Item Flow(Project p,Item b,params string[] ops){
-  b.graph=new List<Node>{new Node(1,"from",ops.Length>0?3:2,40,90),new Node(2,"to",0,40+252*(ops.Length+1),90)};
+  b.graph=new List<Node>{new Node(1,"from",ops.Length>0?3:2,40,90),new Node(2,"to",0,40+236*(ops.Length+1),90)};
   for(int i=0;i<ops.Length;i++){
-   var q=ops[i].Split(new[]{'='},2);b.graph.Add(new Node(3+i,q[0],i+1<ops.Length?4+i:2,40+252*(i+1),90){arg=q.Length>1?q[1]:""});
+   var q=ops[i].Split(new[]{'='},2);b.graph.Add(new Node(3+i,q[0],i+1<ops.Length?4+i:2,40+236*(i+1),90){arg=q.Length>1?q[1]:""});
   }
   b.op=ops.Length>0?b.graph[2].key:"";return b;
  }

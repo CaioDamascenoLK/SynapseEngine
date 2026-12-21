@@ -55,7 +55,7 @@ public partial class Studio {
   Redraw();Shot("screen-valores.png");
   page=0;Pick(4);Shot("screen-inspetor.png");Palette();Shot("screen-comandos.png");CloseModal();Help();Shot("screen-atalhos.png");CloseModal();
   componentsTab=true;Blank(false);Toast("Projeto salvo.");Shot("screen-vazio.png",1100,720);componentsTab=false;
-  page=1;Redraw();Shot("screen-semevento.png");
+  page=1;Redraw();Shot("screen-semevento.png");page=5;Redraw();Shot("screen-audio.png");
   Console.WriteLine("PASS · typed wires, refusals, live values, dialogs");
  }
  public void VerifyHost(){

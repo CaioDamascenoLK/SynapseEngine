@@ -189,7 +189,7 @@ public partial class Studio {
   var label=UI.T(name,11,color,true);label.Margin=new Thickness(7,5,5,5);return label;
  }
  static ScrollViewer Strip(Panel p){
-  var sv=UI.Scroll(p,true);sv.VerticalScrollBarVisibility=ScrollBarVisibility.Disabled;sv.VerticalContentAlignment=VerticalAlignment.Center;return sv;
+  var sv=UI.Scroll(p,true);sv.VerticalScrollBarVisibility=ScrollBarVisibility.Disabled;sv.HorizontalScrollBarVisibility=ScrollBarVisibility.Hidden;sv.PreviewMouseWheel+=(s,e)=>{sv.ScrollToHorizontalOffset(sv.HorizontalOffset-e.Delta*.6);e.Handled=true;};sv.VerticalContentAlignment=VerticalAlignment.Center;return sv;
  }
  static Image Brand(int w){
   return new Image{Source=BitmapFrame.Create(new Uri(Path.Combine(Root,"synapse.ico"))).Decoder.Frames.Last(),Width=w,Height=w,Margin=new Thickness(5,0,5,0)};
@@ -232,7 +232,7 @@ public partial class Studio {
    int id=i;var t=tabs[i];if(t.Data==null)continue;
    var text=t.Data.name??"";if(text.Length>32)text=text.Substring(0,31)+"…";
    var b=ActionKey(t.Data.target=="site"?"html":"monitor",text+(t.Written==t.Snapshot?"":"  •"),()=>Switch(id),t.Data.name,id==tab);
-   documents.Children.Add(b);
+   documents.Children.Add(b);if(id==tab)b.Loaded+=(s,e)=>b.BringIntoView();
    if(id==tab)documents.Children.Add(ActionKey("x","",CloseCurrent,"Fechar aba   Ctrl+W",false,false,12));
   }
   documents.Children.Add(ActionKey("plus","",NewProject,"Novo projeto"));
@@ -277,7 +277,7 @@ public partial class Studio {
  void BuildChrome(){
   Content=shell;shell.Children.Add(workspace);
   UseLayoutRounding=true;SnapsToDevicePixels=true;TextOptions.SetTextFormattingMode(this,TextFormattingMode.Ideal);TextOptions.SetTextRenderingMode(this,TextRenderingMode.ClearType);
-  foreach(int size in new[]{244,4,-1,4,300})workspace.ColumnDefinitions.Add(new ColumnDefinition{Width=size<0?new GridLength(1,GridUnitType.Star):new GridLength(size),MinWidth=size<0?398:size==4?4:180});
+  foreach(int size in new[]{252,4,-1,4,300})workspace.ColumnDefinitions.Add(new ColumnDefinition{Width=size<0?new GridLength(1,GridUnitType.Star):new GridLength(size),MinWidth=size<0?398:size==4?4:180});
   foreach(int size in new[]{50,37,-1,25})workspace.RowDefinitions.Add(new RowDefinition{Height=size<0?new GridLength(1,GridUnitType.Star):new GridLength(size)});
   var head=new DockPanel();
   Button home=ActionKey("","",Home,"Início");home.Content=UI.Row(Brand(27),UI.T("Synapse",15.5,UI.Ink,true));
@@ -317,7 +317,7 @@ public partial class Studio {
   var g=new GridSplitter{HorizontalAlignment=HorizontalAlignment.Stretch,VerticalAlignment=VerticalAlignment.Stretch,ResizeDirection=columns?GridResizeDirection.Columns:GridResizeDirection.Rows,Background=UI.C(Night),FocusVisualStyle=null};
   g.MouseEnter+=(s,e)=>g.Background=UI.C(Ring);g.MouseLeave+=(s,e)=>g.Background=UI.C(Night);return g;
  }
- double lw=244,rw=300,dh=134;
+ double lw=252,rw=300,dh=134;
  void FocusMode(){
   if(!zen){lw=workspace.ColumnDefinitions[0].ActualWidth;rw=workspace.ColumnDefinitions[4].ActualWidth;dh=center.RowDefinitions[4].ActualHeight;}
   zen=!zen;
@@ -370,7 +370,7 @@ public partial class Studio {
  }
  static Button Tile(string kind,Action add){
   var b=ActionKey("","",add,"Clique para adicionar ou arraste até a prancheta");b.Background=UI.C(Slate);b.BorderBrush=UI.C(Line);b.HorizontalContentAlignment=HorizontalAlignment.Left;b.Height=33;b.Margin=new Thickness(2);
-  var t=UI.T(Types[kind],12.5);t.Margin=new Thickness(9,0,0,0);b.Content=UI.Row(Glyph(Symbol(kind),KindInk(kind),15),t);b.MouseLeave+=(s,e)=>b.Background=UI.C(Slate);return b;
+  b.Padding=new Thickness(6,3,3,3);var t=UI.T(Types[kind],12);t.Margin=new Thickness(7,0,0,0);b.Content=UI.Row(Glyph(Symbol(kind),KindInk(kind),14),t);b.MouseLeave+=(s,e)=>b.Background=UI.C(Slate);return b;
  }
 }
 }
