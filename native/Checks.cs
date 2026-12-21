@@ -1,0 +1,52 @@
+using System;
+using System.IO;
+using System.Text;
+using System.Windows;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Collections.Generic;
+namespace Synapse {
+public class Checks {
+ static void Test(bool ok,string name){if(!ok)throw new Exception(name);Console.WriteLine("OK "+name);}
+ [STAThread] public static int Main(){
+  try{
+   var app=new Application();UI.Theme();
+   var p=Project.Parse(Project.Example(0).Save());
+   var engine=new Engine(p);engine.Check();
+   var inputs=new Dictionary<int,string>{{3,"25"}};
+   Test(engine.Run(p.Find(4),inputs)=="77 °F","Celsius");
+   var grade=Project.Example(1);var check=new Engine(grade);check.Check();var b=grade.Find(4);
+   Test(check.Run(b,inputs).EndsWith("Aprovado"),"IF");inputs[3]="4";Test(check.Run(b,inputs).EndsWith("Recuperação"),"ELSE");
+   b.graph[1].other=2;bool blocked=false;try{check.Check();}catch{blocked=true;}Test(blocked,"cycle");
+   Test(Engine.Bars("1234").StartsWith("211232"),"Code128C");
+   var legacy=Project.Parse(@"{""version"":1,""items"":[{""kind"":""field"",""id"":1},{""kind"":""button"",""id"":2,""from"":1,""to"":3,""op"":""upper""},{""kind"":""out"",""id"":3}]}");
+   new Engine(legacy).Check();
+   Test(new Engine(legacy).Run(legacy.Find(2),new Dictionary<int,string>{{1,"abc"}})=="ABC","Legacy project");
+   using(var db=new Database(":memory:")){
+    db.Query("create table test(id integer)");db.Query("insert into test values (42)");Test(db.Query("select * from test").Contains("42"),"SQLite");
+   }
+   string f=Path.Combine(Environment.CurrentDirectory,"tests-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(f);File.WriteAllText("last-test.txt",f);
+   var wav=Path.Combine(f,"tone.wav");var mix=Path.Combine(f,"mix.wav");
+   using(var w=new BinaryWriter(File.Create(wav))){
+    w.Write(Encoding.ASCII.GetBytes("RIFF"));w.Write(40);w.Write(Encoding.ASCII.GetBytes("WAVEfmt "));w.Write(16);w.Write(65537);w.Write(48000);w.Write(96000);w.Write(1048578);w.Write(Encoding.ASCII.GetBytes("data"));w.Write(4);w.Write((short)1000);w.Write((short)-1000);
+   }
+   Test(Wave.Process(wav,mix,6,false,false)==1995,"WAV gain");
+   string root=Path.GetFullPath("out");
+   for(int i=0;i<3;i++)Exporter.Write(p,i,Path.Combine(f,"target"+i),root);
+   Test(File.Exists(Path.Combine(f,"target0","Aplicativo.exe"))&&File.Exists(Path.Combine(f,"target0","app.synapse")),"Windows export");
+   Test(File.ReadAllText(Path.Combine(f,"target1","index.html")).Contains("const model="),"Web export");
+   Test(File.Exists(Path.Combine(f,"target2","app/src/main/assets/project.json")),"Android project");
+   var view=new Viewer(p,false);view.Values[3]="25";view.Execute(p.Find(4));Test(((System.Windows.Controls.TextBox)view.Parts[5].Child).Text=="77 °F","Native output");
+   var editor=new Studio();
+   for(int i=0;i<7;i++){
+    editor.page=i;editor.Redraw();var grid=(FrameworkElement)editor.Content;grid.Measure(new Size(1440,900));grid.Arrange(new Rect(0,0,1440,900));grid.UpdateLayout();
+    if(i<2){
+     var bitmap=new RenderTargetBitmap(1440,900,96,96,PixelFormats.Pbgra32);bitmap.Render(grid);
+     var png=new PngBitmapEncoder();png.Frames.Add(BitmapFrame.Create(bitmap));using(var stream=File.Create("screen"+i+".png"))png.Save(stream);
+    }
+   }
+   Console.WriteLine("PASS · Studio Windows");return 0;
+  }catch(Exception e){Console.Error.WriteLine(e);return 1;}
+ }
+}
+}

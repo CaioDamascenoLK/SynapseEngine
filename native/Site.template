@@ -1,0 +1,331 @@
+<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style id="base">
+*{box-sizing:border-box}body{margin:0;background:#101114;color:#f4f4f5;font:14px/1.5 system-ui,sans-serif}
+button,input,select{font:inherit;color:inherit;border:1px solid #383940;background:#23242a;border-radius:7px;padding:9px 12px;min-width:0}
+button,select{cursor:pointer}button:hover{border-color:#ffbb1b}input:focus,select:focus{outline:2px solid #ffbb1b}
+.gold{background:#ffbb1b;color:#191608;font-weight:700;border-color:transparent}
+article{background:#1b1c21;border:1px solid #34353a;border-radius:17px;padding:26px;width:min(430px,95%);margin:6vh auto;box-shadow:0 20px 54px #0004;overflow-wrap:anywhere}
+article>*{display:block;margin:0 0 17px;width:100%;white-space:pre-wrap}article>*:last-child{margin-bottom:0}
+article input{display:block;width:100%;margin-top:6px;background:#111216;padding:13px}article button{padding:13px}
+output{background:#26272c;padding:17px;border-radius:8px;color:#ffdf66;font-size:18px}output svg{display:block;width:100%;background:white}
+article.free{position:relative;max-width:100%;padding:0;overflow:auto}
+article table{width:100%;border-collapse:collapse}article td{border:1px solid #505158;padding:6px}
+article video{display:block}article>div{overflow-wrap:anywhere}
+@media(max-width:540px){article.free:not(.edit){height:auto!important;padding:16px}article.free:not(.edit)>*{position:static!important;width:100%!important;margin-bottom:14px!important}}
+</style><body><script>
+const model=/*PROJECT_DATA*/
+document.title=model.name
+function runtime(p,root,pick,selected,trace){
+ const globals=new Map()
+ const valueOf=id=>{const input=nodes.get(id);return input.type==='file'?input.files:input.value}
+ async function run(c,out){
+   const locals=new Map()
+   let v=valueOf(c.from),n=c.steps.find(x=>x.key==='from')
+   const move=id=>c.steps.find(x=>x.id===id)
+   const num=x=>{
+     const t=String(x).trim().replace(',','.')
+     if(!t||!Number.isFinite(Number(t)))throw Error('Era esperado um número.')
+     return Number(t)
+   }
+   const apply=async(key,arg)=>{
+     const vars=arg.startsWith('@')?globals:locals
+     switch(key){
+       case 'plus':return String(num(v)+num(arg))
+       case 'minus':return String(num(v)-num(arg))
+       case 'times':return String(num(v)*num(arg))
+       case 'divide':if(!num(arg))throw Error('Divisão por zero.');return String(num(v)/num(arg))
+       case 'join':return v+arg
+       case 'set':vars.set(arg,v);return v
+       case 'get':if(!vars.has(arg))throw Error('Variável ausente: '+arg);return vars.get(arg)
+       case 'repeat':{
+         if(!Number.isInteger(num(arg))||num(arg)<1||num(arg)>100||v.length*num(arg)>1000000)throw Error('Repetição limitada a 100 vezes e 1 milhão de caracteres.')
+         return v.repeat(num(arg))
+       }
+       case 'sonar':{
+         function absorcao(rt, comp, larg, alt) {
+    const V = comp * larg * alt, S = 2 * (comp * larg + comp * alt + larg * alt);
+    return { volume: V, area: S, alfa: rt ? Math.min(1, 0.161 * V / (rt * S)) : null };
+  }
+         const a=v.trim().split(/[;\s]+/).map(num)
+         if(a.length!==4||a.some(x=>x<=0))throw Error('Use RT60 em segundos e comprimento, largura e altura em metros.')
+         const r=absorcao(...a)
+         return r.volume.toFixed(2)+' m³ · '+r.area.toFixed(2)+' m² · α ≈ '+r.alfa.toFixed(3)
+       }
+       case 'pdf':{
+         const file=v[0]
+         if(!file||file.size>32000000)throw Error('Escolha um PDF até 32 MB.')
+         if(!globalThis.EZlabel)throw Error('O motor PDF requer a edição com dependências instaladas.')
+         const data=await globalThis.EZlabel.analisar([{nome:file.name,bytes:new Uint8Array(await file.arrayBuffer())}])
+         if(!data.etiquetas.length)throw Error('Nenhuma etiqueta do Mercado Livre encontrada.')
+         const bytes=await globalThis.EZlabel.gerar(data)
+         const a=document.createElement('a')
+         a.download='etiquetas.pdf';a.textContent='Baixar PDF · '+data.etiquetas.length+' etiquetas';a.style.color='inherit'
+         a.href=URL.createObjectURL(new Blob([bytes],{type:'application/pdf'}))
+         setTimeout(()=>URL.revokeObjectURL(a.href),600000);out.append(a)
+         return data.avisos.join('\n')
+       }
+       default:return processValue(key,v,out)
+     }
+   }
+   for(let i=0;i<52;i++){
+     if(n.key==='to'){out.append(String(v));return}
+     let next=n.next
+     if(n.key!=='from'){
+       const arg=n.ref?valueOf(n.ref):n.arg||''
+       if(n.key==='if')next=num(v)>=num(arg)?n.next:n.other
+       else if(n.key==='call'){
+         const fn=p.functions.find(x=>x.name===n.arg)
+         for(const step of fn.steps)v=await apply(step.key,step.arg||'')
+       }else v=await apply(n.key,arg)
+       if(typeof v==='string'&&v.length>33554432)throw Error('Resultado grande demais.')
+       trace?.(c.id,n.id,n.key,next)
+     }
+     n=move(next)
+   }
+   throw Error('Limite do fluxo atingido.')
+ }
+ function style(el,c){
+   if(c.color)el.style.color=c.color
+   if(c.bg)el.style.backgroundColor=c.bg
+   if(c.font)el.style.fontSize=c.font+'px'
+   if(c.radius!=null)el.style.borderRadius=c.radius+'px'
+   if(c.border)el.style.border='1px solid '+c.border
+   if(c.family)el.style.fontFamily=c.family
+   if(p.free){
+     const pos=c.layout||{x:24,y:24,w:240}
+     Object.assign(el.style,{position:'absolute',left:pos.x/8+'%',top:pos.y+'px',width:pos.w/8+'%',margin:0})
+     card.style.height=Math.max(parseInt(card.style.height)||500,pos.y+150)+'px'
+   }
+ }
+ function visual(el,c){
+   if(c.kind==='image'){
+     const img=document.createElement('img')
+     img.alt=c.label;img.style.width='100%';img.style.display='block'
+     if(c.data)img.src=c.data
+     el.replaceChildren(img)
+   }
+   if(c.kind==='table'||c.kind==='chart'){
+     const rows=c.label.split('\n').slice(0,80).map(x=>x.split(';'))
+     el.replaceChildren()
+     if(c.kind==='table'){
+       const table=document.createElement('table')
+       for(const row of rows){const tr=table.insertRow();for(const t of row)tr.insertCell().textContent=t}
+       el.append(table)
+     }else{
+       const max=Math.max(1,...rows.map(r=>Number(r[1])||0))
+       for(const [label,val] of rows){
+         const bar=document.createElement('div');bar.textContent=label+' · '+(val||0)
+         bar.style.background='linear-gradient(90deg,#c0852355 '+Math.max(0,100*Number(val)/max)+'%,transparent 0)'
+         el.append(bar)
+       }
+     }
+   }
+   if(c.kind==='tabs'){
+     el.replaceChildren()
+     const panel=document.createElement('p')
+     for(const row of c.label.split('\n')){
+       const [name,body]=row.split(';'),button=document.createElement('button')
+       button.textContent=name;button.onclick=()=>panel.textContent=body||''
+       if(!el.children.length)button.click()
+       el.append(button)
+     }
+     el.append(panel)
+   }
+   if(['camera','screen'].includes(c.kind)&&!pick){
+     const video=document.createElement('video'),button=document.createElement('button')
+     const stop=()=>{video.srcObject?.getTracks().forEach(t=>t.stop());video.srcObject=null;button.textContent=c.label}
+     video.muted=true;video.autoplay=true;video.style.width='100%';stop()
+     button.onclick=async()=>{
+       if(video.srcObject)return stop()
+       try{
+         const stream=c.kind==='camera'?await navigator.mediaDevices.getUserMedia({video:true}):await navigator.mediaDevices.getDisplayMedia({video:true})
+         video.srcObject=stream
+         if(!video.isConnected)return stop()
+         stream.getVideoTracks()[0].onended=stop;button.textContent='Parar prévia'
+       }catch{button.textContent='Captura indisponível · Tentar de novo'}
+     }
+     el.replaceChildren(button,video)
+   }
+ }
+
+ // EZlabel • src/core/code128.mjs
+// Code 128 (subconjunto C, só dígitos em pares): usado pra chave de acesso de 44 dígitos.
+// Devolve a lista de larguras alternando barra/espaço, em módulos.
+
+const PADROES = [
+  '212222','222122','222221','121223','121322','131222','122213','122312','132212','221213',
+  '221312','231212','112232','122132','122231','113222','123122','123221','223211','221132',
+  '221231','213212','223112','312131','311222','321122','321221','312212','322112','322211',
+  '212123','212321','232121','111323','131123','131321','112313','132113','132311','211313',
+  '231113','231311','112133','112331','132131','113123','113321','133121','313121','211331',
+  '231131','213113','213311','213131','311123','311321','331121','312113','312311','332111',
+  '314111','221411','431111','111224','111422','121124','121421','141122','141221','112214',
+  '112412','122114','122411','142112','142211','241211','221114','413111','241112','134111',
+  '111242','121142','121241','114212','124112','124211','411212','421112','421211','212141',
+  '214121','412121','111143','111341','131141','114113','114311','411113','411311','113141',
+  '114131','311141','411131','211412','211214','211232','2331112',
+];
+const START_C = 105;
+const STOP = 106;
+
+function code128C(digitos) {
+  if (!/^\d+$/.test(digitos) || digitos.length % 2) throw new Error('Code128C precisa de número par de dígitos');
+  const valores = [START_C];
+  for (let i = 0; i < digitos.length; i += 2) valores.push(parseInt(digitos.slice(i, i + 2), 10));
+  let soma = valores[0];
+  for (let i = 1; i < valores.length; i++) soma += valores[i] * i;
+  valores.push(soma % 103, STOP);
+  return valores.flatMap(v => PADROES[v].split('').map(Number));
+}
+
+ function projectType(files,pkg,op){
+ const has=f=>files.includes(f)
+ const roots=files.filter(f=>!f.includes('/'))
+ function site(){
+  if(has("package.json")) {
+    const start = pkg.scripts && pkg.scripts.start;
+    const m = start && start.match(/^\s*node\s+([^\s&|;]+)/);
+    let entry = m ? m[1] : pkg.main;
+    if (!entry || !has(entry)) entry = ['server.js', 'index.js', 'app.js', 'main.js', 'server.mjs', 'index.mjs'].find(has);
+    if (entry) {
+      const deps = Object.keys({ ...(pkg.dependencies || {}) });
+      return { type: 'node', entry, needsInstall: deps.length > 0 && !has('node_modules') };
+    }
+  }
+  const phpRoot = has('public/index.php') ? 'public' : '';
+  if (phpRoot || roots.some((f) => f.endsWith('.php'))) return { type: 'php', docroot: phpRoot };
+  // sem package.json: se tem server.js/index.js e não tem index.html, é um servidor Node
+  const nodeEntry = ['server.js', 'app.js', 'index.js', 'main.js'].find(has);
+  if (nodeEntry && !has('index.html')) return { type: 'node', entry: nodeEntry, needsInstall: false };
+  return { type: 'static' };
+}
+ function bot(){
+  if(has("package.json")) {
+    const m = pkg.scripts && pkg.scripts.start && pkg.scripts.start.match(/^\s*node\s+([^\s&|;]+)/);
+    let entry = m ? m[1] : pkg.main;
+    if (!entry || !has(entry)) entry = ['index.js', 'bot.js', 'main.js', 'app.js', 'src/index.js', 'src/bot.js', 'index.mjs', 'bot.mjs'].find(has);
+    if (entry) return { lang: 'node', entry };
+  }
+  const files=roots; const py = ['main.py', 'bot.py', 'app.py', 'run.py', '__main__.py'].find(has) || (files.filter((f) => f.endsWith('.py')).length === 1 ? files.find((f) => f.endsWith('.py')) : null);
+  if (py || has('requirements.txt')) return { lang: 'python', entry: py || null };
+  const js = ['index.js', 'bot.js', 'main.js'].find(has);
+  if (js) return { lang: 'node', entry: js };
+  return { lang: null, entry: null };
+}
+ return JSON.stringify(op==='site'?site():bot(),null,2)
+}
+async function processValue(op,v,out){
+ if(['site','bot'].includes(op)){
+   const files=Array.from(v)
+   if(!files.length)throw Error('Selecione uma pasta.')
+   const paths=files.map(f=>f.webkitRelativePath.split('/').slice(1).join('/'))
+   const pkg=files[paths.indexOf('package.json')]
+   return projectType(paths,pkg?JSON.parse(await pkg.text()):{},op)
+ }
+ if(['hash','audio','read'].includes(op)){
+   const file=v[0]
+   if(!file)throw Error('Selecione um arquivo.')
+   if(file.size>32*1024*1024)throw Error('Limite de 32 MB.')
+   if(op==='read')return file.text()
+   const data=await file.arrayBuffer()
+   if(op==='hash')return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',data)),x=>x.toString(16).padStart(2,'0')).join('')
+   const ctx=new OfflineAudioContext(1,1,48000)
+   const buf=await ctx.decodeAudioData(data)
+   if(buf.duration>300)throw Error('Máximo de cinco minutos de áudio.')
+   const dst=new OfflineAudioContext(1,buf.length,48000)
+   const src=dst.createBufferSource(),eq=dst.createBiquadFilter(),comp=dst.createDynamicsCompressor(),gain=dst.createGain()
+   src.buffer=buf;eq.type='highpass';eq.frequency.value=85;gain.gain.value=1.2
+   src.connect(eq).connect(comp).connect(gain).connect(dst.destination);src.start()
+   const samples=(await dst.startRendering()).getChannelData(0)
+   const wav=new DataView(new ArrayBuffer(44+samples.length*2))
+   function tag(i,s){for(const ch of s)wav.setUint8(i++,ch.charCodeAt(0))}
+   tag(0,'RIFF');tag(8,'WAVEfmt ');tag(36,'data')
+   for(const [i,x] of [[4,wav.byteLength-8],[16,16],[20,65537],[24,48000],[28,96000],[32,1048578],[40,wav.byteLength-44]])wav.setUint32(i,x,true)
+   samples.forEach((x,i)=>wav.setInt16(44+i*2,Math.min(1,Math.max(-1,x))*32767,true))
+   const a=document.createElement('a')
+   a.href=URL.createObjectURL(new Blob([wav.buffer],{type:'audio/wav'}));a.download='voz.wav';a.textContent='Baixar WAV';a.style.color='inherit'
+   setTimeout(()=>URL.revokeObjectURL(a.href),600000);out.append(a);return ' · 48 kHz'
+ }
+ if(op==='db'){
+   const port=Number(v)
+   if(!Number.isInteger(port)||port<1024||port>65535)throw Error('Porta entre 1024 e 65535.')
+   return 'mysql://127.0.0.1:'+port+'/'
+ }
+ if(op==='trim')return v.trim()
+ if(op==='json')return JSON.stringify(JSON.parse(v),null,2)
+ if(op==='url')return encodeURIComponent(v)
+ return calculate(op,v,out)
+}
+ function calculate(op,value,out){
+   const v=value.trim()
+   if(op==='upper')return v.toUpperCase()
+   if(op==='lower')return v.toLowerCase()
+   if(op==='count')return String(Array.from(value).length)
+   if(op==='bars'){
+     if(v.length>80)throw Error('Use até 80 dígitos.')
+     const widths=code128C(v)
+     let x=10,rects=''
+     widths.forEach((w,i)=>{
+       if(i%2===0)rects+='<rect x="'+x+'" y="6" width="'+w+'" height="58"/>'
+       x+=w
+     })
+     out.innerHTML='<svg viewBox="0 0 '+(x+10)+' 70">'+rects+'</svg>'
+     return v
+   }
+   const n=Number(v.replace(',','.'))
+   if(!v||!Number.isFinite(n))throw Error('Digite um número válido.')
+   const f=op==='cf',result=f?n*1.8+32:(n-32)/1.8
+   if(!Number.isFinite(result))throw Error('Número fora do limite.')
+   return result.toLocaleString('pt-BR',{maximumFractionDigits:4})+(f?' °F':' °C')
+ }
+ const nodes=new Map()
+ if(root.action){
+   for(const f of p.items.filter(c=>c.kind==='field'))nodes.set(f.id,{value:String(root.fields[f.id]??'')})
+   let result=''
+   return run(root.action,{append:v=>result+=v}).then(()=>result)
+ }
+ const card=document.createElement('article')
+ root.replaceChildren(card)
+ if(pick)card.className='edit';if(p.free)card.classList.add('free')
+ for(const c of p.items){
+   const el=document.createElement(({title:'h2',field:'label',file:'label',folder:'label',button:'button',out:'output',text:'p',image:'div',tabs:'div',table:'div',chart:'div',camera:'div',screen:'div'})[c.kind])
+   el.textContent=c.label
+   nodes.set(c.id,el);style(el,c);visual(el,c)
+   if(['field','file','folder'].includes(c.kind)){
+     const input=document.createElement('input')
+     if(c.kind!=='field'){input.type='file';if(c.kind==='folder')input.webkitdirectory=true}
+     input.placeholder=c.hint||'Digite aqui'
+     input.readOnly=!!pick
+     el.append(input)
+     nodes.set(c.id,input)
+   }
+   if(c.kind==='button'){
+     el.className='gold'
+     el.onclick=async()=>{
+       const out=nodes.get(c.to)
+       out.replaceChildren()
+       el.disabled=true
+       try{
+         await run(c,out)
+       }catch(e){out.textContent=e.message;trace?.(c.id,0,e.message,0)}
+       finally{el.disabled=false}
+     }
+   }
+   if(pick){
+     if(c.id===selected)el.classList.add('active')
+     el.onclick=e=>{e.preventDefault();pick(c.id)}
+   }
+   card.append(el)
+ }
+ if(!pick){
+   for(const b of p.items.filter(c=>c.kind==='button'&&c.event==='input'))nodes.get(b.from).addEventListener('input',()=>nodes.get(b.id).click())
+   const handler=e=>{
+     if(!root.contains(card)){document.removeEventListener('keydown',handler);return}
+     if(!e.altKey||!card.isConnected)return
+     const b=p.items.find(c=>c.kind==='button'&&c.hotkey?.toLowerCase()===e.key.toLowerCase())
+     if(b){e.preventDefault();nodes.get(b.id).click()}
+   }
+   document.addEventListener('keydown',handler)
+ }
+}
+runtime(model,document.body)
+</script></body></html>

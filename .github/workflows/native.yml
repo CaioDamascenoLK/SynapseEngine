@@ -1,0 +1,71 @@
+name: Synapse Studio 3
+on:
+  push:
+    branches: [main]
+    paths: ['native/**', '.github/workflows/native.yml', 'modules/host.cjs', 'synapse.ico']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Compile and test WPF
+        working-directory: native
+        shell: cmd
+        run: build.cmd
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SynapseStudio-3.0.0-Windows-portatil
+          path: native/out/
+          if-no-files-found: error
+      - name: Prepare example
+        working-directory: native
+        shell: pwsh
+        run: |
+          $samples = (Get-Content last-test.txt -Raw).Trim()
+          Copy-Item -LiteralPath (Join-Path $samples 'target2') -Destination android-demo -Recurse
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Android-demo
+          path: native/android-demo/
+      - name: Create per-user setup
+        working-directory: native
+        shell: pwsh
+        run: |
+          $compiler = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (!(Test-Path $compiler)) { choco install innosetup --no-progress -y }
+          & $compiler setup.iss
+          if ($LASTEXITCODE) { throw "Installer failed" }
+          Get-FileHash installer/*.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SynapseStudio-3.0.0-Setup
+          path: native/installer/*.exe
+          if-no-files-found: error
+  android:
+    needs: windows
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Android-demo
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - run: gradle --no-daemon :app:assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Conversor-Android-demo-debug
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error

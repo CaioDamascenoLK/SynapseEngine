@@ -1,0 +1,6 @@
+/out/
+/tools/
+/installer/
+/tests-*/
+/last-test.txt
+/screen*.png
