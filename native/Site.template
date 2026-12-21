@@ -20,7 +20,7 @@ const model=/*PROJECT_DATA*/
 document.title=model.name
 function runtime(p,root,pick,selected,trace){
  const globals=new Map()
- const valueOf=id=>{const input=nodes.get(id);return input.type==='file'?input.files:input.value}
+ const valueOf=id=>{const input=nodes.get(id);return input.type==='file'?input.files:input.type==='checkbox'?(input.checked?'1':'0'):input.value}
  async function run(c,out){
    const locals=new Map()
    let v=valueOf(c.from),n=c.steps.find(x=>x.key==='from')
@@ -33,6 +33,8 @@ function runtime(p,root,pick,selected,trace){
    const apply=async(key,arg)=>{
      const vars=arg.startsWith('@')?globals:locals
      switch(key){
+       case 'round':return String(Math.round(num(v)))
+       case 'abs':return String(Math.abs(num(v)))
        case 'plus':return String(num(v)+num(arg))
        case 'minus':return String(num(v)-num(arg))
        case 'times':return String(num(v)*num(arg))
@@ -71,12 +73,18 @@ function runtime(p,root,pick,selected,trace){
      }
    }
    for(let i=0;i<52;i++){
-     if(n.key==='to'){out.append(String(v));return}
+     if(n.key==='to'){if(out.dataset.progress)meter(out,num(v));else out.append(String(v));return}
      let next=n.next
      if(n.key!=='from'){
        const arg=n.ref?valueOf(n.ref):n.arg||''
        if(n.key==='if')next=num(v)>=num(arg)?n.next:n.other
-       else if(n.key==='call'){
+       else if(['settext','setcolor','show','alpha'].includes(n.key)){
+        const host=nodes.get(n.target).closest('article > *'), val=arg||String(v)
+        if(n.key==='settext')host.textContent=val
+        if(n.key==='show')host.style.display=num(val)!==0?'':'none'
+        if(n.key==='alpha')host.style.opacity=clamp(num(val))/100
+        if(n.key==='setcolor'){if(!/^#[0-9a-f]{6}$/i.test(val))throw Error('Use uma cor #RRGGBB.');host.style.backgroundColor=val}
+       }else if(n.key==='call'){
          const fn=p.functions.find(x=>x.name===n.arg)
          for(const step of fn.steps)v=await apply(step.key,step.arg||'')
        }else v=await apply(n.key,arg)
@@ -101,7 +109,7 @@ function runtime(p,root,pick,selected,trace){
    if(c.align){el.style.textAlign=c.align;el.style.justifyContent=c.align==='center'?'center':c.align==='right'?'flex-end':'flex-start'}
    if(c.kind==='ellipse')el.style.borderRadius='50%'
    if(c.kind==='link'&&/^https:\/\//i.test(c.href))el.href=c.href
-   if(['rect','ellipse'].includes(c.kind)){el.textContent='';el.style.padding='0';el.setAttribute('aria-hidden','true')}
+   if(['rect','ellipse','panel','line'].includes(c.kind)){el.textContent='';el.style.padding='0';el.setAttribute('aria-hidden','true')}
    if(c.hidden)el.style.display='none'
    el.style.opacity=c.opacity??1
  }
@@ -286,6 +294,11 @@ async function processValue(op,v,out){
    if(!Number.isFinite(result))throw Error('Número fora do limite.')
    return result.toLocaleString('pt-BR',{maximumFractionDigits:4})+(f?' °F':' °C')
  }
+ const clamp=x=>Math.max(0,Math.min(100,x))
+ function meter(el,value){
+   const bar=document.createElement('progress');bar.max=100;bar.value=clamp(value);bar.style.cssText='display:block;width:100%;height:12px;accent-color:#ffbd31'
+   el.replaceChildren(el.dataset.progress+'    '+Math.round(bar.value)+'%',bar)
+ }
  const nodes=new Map()
  if(root.action){
    for(const f of p.items.filter(c=>c.kind==='field'))nodes.set(f.id,{value:String(root.fields[f.id]??'')})
@@ -296,9 +309,22 @@ async function processValue(op,v,out){
  root.replaceChildren(card)
  if(pick)card.className='edit';if(p.free)card.classList.add('free')
  for(const c of p.items){
-   const el=document.createElement(({rect:'div',ellipse:'div',link:'a',title:'h2',field:'label',file:'label',folder:'label',button:'button',out:'output',text:'p',image:'div',tabs:'div',table:'div',chart:'div',camera:'div',screen:'div'})[c.kind])
+   const el=document.createElement(({select:'label',slider:'label',check:'label',multiline:'label',panel:'div',line:'div',progress:'div',rect:'div',ellipse:'div',link:'a',title:'h2',field:'label',file:'label',folder:'label',button:'button',out:'output',text:'p',image:'div',tabs:'div',table:'div',chart:'div',camera:'div',screen:'div'})[c.kind])
    el.textContent=c.label
    nodes.set(c.id,el);style(el,c);visual(el,c)
+   if(c.kind==='progress'){el.dataset.progress=c.label||' ';meter(el,c.value)}
+   if(['select','slider','check','multiline'].includes(c.kind)){
+     const input=document.createElement(c.kind==='select'?'select':c.kind==='multiline'?'textarea':'input')
+     if(c.kind==='select')for(const txt of c.options.replaceAll('\\r','').split('\\n').slice(0,100))input.add(new Option(txt,txt))
+     if(c.kind==='slider'){input.type='range';input.value=clamp(c.value);const name=el.firstChild||el.appendChild(document.createTextNode(''));input.oninput=()=>name.textContent=c.label+'    '+input.value;input.oninput()}
+     if(c.kind==='check'){input.type='checkbox';input.checked=!!c.value}
+     if(c.kind==='multiline')input.placeholder=c.hint||''
+     input.style.cssText='display:block;width:100%;margin:3px 0;accent-color:#ffbd31'
+     if(c.kind==='multiline')input.style.cssText+=';height:calc(100% - 1.5em);font:inherit;resize:none'
+     if(c.kind==='check'){input.style.cssText='display:inline-block;width:auto;margin-right:8px;accent-color:#ffbd31';el.prepend(input)}
+     else el.append(input)
+     nodes.set(c.id,input)
+   }
    if(['field','file','folder'].includes(c.kind)){
      const input=document.createElement('input')
      if(c.kind!=='field'){input.type='file';if(c.kind==='folder')input.webkitdirectory=true}

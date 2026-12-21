@@ -1,11 +1,11 @@
 [Setup]
 AppId=SynapseStudio3
 AppName=Synapse Studio
-AppVersion=3.1.0
+AppVersion=3.2.0
 DefaultDirName={localappdata}\Programs\SynapseStudio3
 PrivilegesRequired=lowest
 OutputDir=installer
-OutputBaseFilename=SynapseStudio-3.1.0-Setup
+OutputBaseFilename=SynapseStudio-3.2.0-Setup
 SetupIconFile=..\synapse.ico
 UninstallDisplayIcon={app}\SynapseStudio.exe
 ArchitecturesAllowed=x64compatible

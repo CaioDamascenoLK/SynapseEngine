@@ -12,6 +12,7 @@ namespace Synapse {
 public partial class Studio {
  // Path geometry adapted from Rune's src/ed-base.js. Keep the original 24-unit coordinate space.
  static readonly Dictionary<string,string> glyphs=new Dictionary<string,string>{
+  {"pause","M8 5v14M16 5v14"},{"stop","M5 5h14v14H5z"},{"refresh","M4 12a8 8 0 1 0 2-5M3 3v6h6"},{"unlock","M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0"},
   {"folder","M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"},
   {"save","M5 3h11l4 4v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 1-2z M8 3v5h7V3M8 21v-7h8v7"},
   {"play","M7 4.5v15l12-7.5z"},
@@ -86,7 +87,7 @@ public partial class Studio {
   canvas.Children.Add(path);return new Viewbox{Child=canvas,Width=size,Height=size,HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center};
  }
  public static string Symbol(string key){
-  switch(key){case "field":return "ui";case "title":case "text":return "text";case "button":return "btn";case "table":return "grid";case "tabs":return "layers";case "file":return "folder";default:return key;}
+  switch(key){case "slider":return "minus";case "progress":return "btn";case "select":return "down";case "line":return "minus";case "multiline":case "field":return "ui";case "title":case "text":return "text";case "button":return "btn";case "table":return "grid";case "tabs":return "layers";case "file":return "folder";default:return key;}
  }
  static Button ActionKey(string icon,string label,Action fn,string help="",bool on=false,bool solid=false,int size=16){
   var b=UI.B("",fn);string ink=solid?Night:on?Amber:"#D3D6DD";
@@ -190,7 +191,7 @@ public partial class Studio {
   var leftMenu=UI.Row(home,Rule(true),
     MenuButton("Arquivo","Novo projeto","Abrir arquivo","Salvar","Salvar como","-","Exportar Windows","Exportar site","Exportar Android"),
     MenuButton("Editar","Desfazer","Refazer","-","Copiar","Colar","Duplicar","Excluir","Agrupar","Desagrupar"),
-    MenuButton("Exibir","Enquadrar","Zoom 100%","Grade","Guias","Ocultar painéis","Biblioteca","Console"),
+    MenuButton("Exibir","Enquadrar","Zoom 100%","Grade","Guias","Ocultar painéis","Biblioteca","Moldes","Console"),
     MenuButton("Ferramentas","Servidor","Banco","Áudio","Scripts"),ActionKey("search","",Palette,"Pesquisar comandos   Ctrl+K"));
   var actions=UI.Row(ActionKey("undo","",()=>Travel(undo,redo),"Desfazer   Ctrl+Z"),ActionKey("redo","",()=>Travel(redo,undo),"Refazer   Ctrl+Y"),ActionKey("save","",()=>Save(false),"Salvar   Ctrl+S"),Rule(true),ActionKey("export","Exportar",Exports),ActionKey("play","Executar",Play,"Prévia   F5",false,true));
   DockPanel.SetDock(actions,Dock.Right);head.Children.Add(actions);head.Children.Add(leftMenu);projectName.TextAlignment=TextAlignment.Center;head.Children.Add(projectName);
@@ -209,11 +210,6 @@ public partial class Studio {
   var dock=new DockPanel();dockBar.Height=31;DockPanel.SetDock(dockBar,Dock.Top);dock.Children.Add(dockBar);dock.Children.Add(dockBody);
   Place(center,UI.Frame(dock,UI.Panel,1),4,0);Place(workspace,UI.Frame(status,Night,0),3,0,5);
   console.IsReadOnly=true;console.FontFamily=new FontFamily("Consolas");console.FontSize=12;console.VerticalScrollBarVisibility=ScrollBarVisibility.Auto;console.HorizontalScrollBarVisibility=ScrollBarVisibility.Auto;
-  viewport.PreviewMouseWheel+=(s,e)=>{if(page==1&&Keyboard.Modifiers.HasFlag(ModifierKeys.Control)){Zoom(e.Delta>0?1.2:1/1.2);e.Handled=true;}};
-  viewport.PreviewMouseDown+=(s,e)=>{if(e.ChangedButton!=MouseButton.Middle)return;
-   var a=e.GetPosition(viewport);double x=viewport.HorizontalOffset,y=viewport.VerticalOffset;viewport.CaptureMouse();
-   MouseEventHandler move=(o,m)=>{var b=m.GetPosition(viewport);viewport.ScrollToHorizontalOffset(x+a.X-b.X);viewport.ScrollToVerticalOffset(y+a.Y-b.Y);};
-   MouseButtonEventHandler up=null;up=(o,m)=>{viewport.ReleaseMouseCapture();viewport.MouseMove-=move;viewport.MouseUp-=up;};viewport.MouseMove+=move;viewport.MouseUp+=up;};
  }
  double lw=218,rw=266,dh=118;
  void FocusMode(){
@@ -223,14 +219,24 @@ public partial class Studio {
   center.RowDefinitions[4].MinHeight=zen?0:34;center.RowDefinitions[4].Height=new GridLength(zen?0:dh);
  }
  void DockMode(int mode){
-  dockMode=mode;dockBar.Children.Clear();dockBody.Child=null;
+  dockBar.Children.Clear();dockBody.Child=null;
+  if(page>=3||page==1){LogDock();return;}
+  dockMode=mode;
   dockBar.Children.Add(ActionKey("layers","Biblioteca",()=>DockMode(0),"",mode==0));
   dockBar.Children.Add(ActionKey("image","Recursos",()=>DockMode(1),"",mode==1));
   dockBar.Children.Add(ActionKey("code","Console",()=>DockMode(2),"",mode==2));
   dockBar.Children.Add(Rule(true));
+  dockBar.Children.Add(ActionKey("cube","Moldes",()=>DockMode(3),"Conjuntos reutilizáveis",mode==3));
   if(mode==2){dockBar.Children.Add(ActionKey("trash","Limpar",()=>console.Clear()));dockBody.Child=console;return;}
   var grid=new WrapPanel{Margin=new Thickness(4)};
   dockBody.Child=UI.Scroll(grid);
+  if(mode==3){
+   grid.Children.Add(ActionKey("save","Salvar seleção",SavePart,"Salvar como .synpart",false,true));
+   grid.Children.Add(ActionKey("import","Inserir molde",LoadPart,"Carregar .synpart"));
+   grid.Children.Add(ActionKey("plus","Formulário",InsertForm,"Criar grupo editável"));
+   grid.Children.Add(ActionKey("plus","Pulso · Controles",()=>InsertPart(ControlPad()),"Painel interativo"));
+   return;
+  }
   if(mode==0){
    foreach(var k in Types){
     var b=ActionKey(Symbol(k.Key),k.Value,()=>Add(k.Key),"Adicionar "+k.Value,false,false,15);

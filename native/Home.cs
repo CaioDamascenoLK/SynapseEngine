@@ -94,15 +94,15 @@ public partial class Studio {
  }
  void HideHome(){
   if(welcome!=null){shell.Children.Remove(welcome);welcome=null;}
-  workspace.Visibility=Visibility.Visible;Title=P.name+(saved==last?"":"  •")+" — Synapse Studio 3.1";
+  workspace.Visibility=Visibility.Visible;Title=P.name+(saved==last?"":"  •")+" — Synapse Studio 3.2";
  }
  public void Home(){
   if(welcome!=null)return;
-  Title="Synapse Studio 3.1 — Início";workspace.Visibility=Visibility.Collapsed;
+  Title="Synapse Studio 3.2 — Início";StopAudio();workspace.Visibility=Visibility.Collapsed;
   var dock=new DockPanel{Margin=new Thickness(22,12,22,16)};
   welcome=UI.Frame(dock,"#141517",0);shell.Children.Add(welcome);
   var top=new DockPanel{Height=53};
-  top.Children.Add(UI.Row(Brand(32),UI.T("Synapse Studio",17,UI.Ink,true),Small("3.1",Amber)));
+  top.Children.Add(UI.Row(Brand(32),UI.T("Synapse Studio",17,UI.Ink,true),Small("3.2",Amber)));
   var sub=UI.T("WINDOWS   /   EDIÇÃO NATIVA",11,UI.Muted);sub.HorizontalAlignment=HorizontalAlignment.Right;top.Children.Add(sub);DockPanel.SetDock(top,Dock.Top);dock.Children.Add(top);
   var side=new StackPanel{Width=194,Margin=new Thickness(0,20,22,0)};
   side.Children.Add(ActionKey("plus","Novo projeto",NewProject,"Ctrl+N",false,true));
@@ -124,11 +124,11 @@ public partial class Studio {
   buttons.Margin=new Thickness(3,14,0,0);heroText.Children.Add(buttons);hero.Child=heroText;
   body.Children.Add(new Border{Height=19});body.Children.Add(UI.T("Comece com um modelo",18,UI.Ink,true));
   var cards=new System.Windows.Controls.Primitives.UniformGrid{Rows=1,Margin=new Thickness(0,9,0,0)};body.Children.Add(cards);
-  foreach(var q in new[]{Showcase(true),Showcase(false),Project.Example(1)}){
+  foreach(var q in new[]{Showcase(true),Showcase(false),ControlPad(),Project.Example(1)}){
    var tile=new StackPanel();var thumb=new Viewbox{Child=new Viewer(q,true).Surface,Stretch=Stretch.Uniform};
    tile.Children.Add(new Border{Background=UI.C(q.background),Height=152,Child=thumb,Padding=new Thickness(7),CornerRadius=new CornerRadius(6)});
    tile.Children.Add(UI.T(q.name,14,UI.Ink,true));
-   tile.Children.Add(UI.T(q.target=="site"?"Site  ·  Portfólio":q.name.StartsWith("Prisma")?"Aplicativo  ·  Conversor":"Lógica  ·  Condição",12,UI.Muted));
+   tile.Children.Add(UI.T(q.target=="site"?"Site  ·  Portfólio":q.name.StartsWith("Prisma")?"Aplicativo  ·  Conversor":q.name.StartsWith("Pulso")?"Controles  ·  Eventos":"Lógica  ·  Condição",12,UI.Muted));
    var b=UI.B("",()=>StartProject(q));b.Background=UI.C(UI.Panel);b.HorizontalContentAlignment=HorizontalAlignment.Stretch;b.Content=tile;b.Padding=new Thickness(8);b.Margin=new Thickness(4);
    cards.Children.Add(b);
   }
@@ -138,7 +138,7 @@ public partial class Studio {
   if(paths.Length==0)body.Children.Add(UI.T("Os projetos abertos ou salvos neste computador aparecerão aqui.",13,UI.Muted));
  }
  void Help(){
-  MessageBox.Show("V    Selecionar     /     H    Mão     /     T    Texto     /     R    Retângulo     /     O    Elipse\n\nArraste no fundo para selecionar. Shift inclui outras camadas.\nDuplo clique no texto para editar. Espaço + arraste para navegar.\nRoda para zoom no cursor. F enquadra a prancheta e Tab oculta painéis.\nCtrl+D duplica, Ctrl+G agrupa e Ctrl+Shift+G desagrupa.\nSetas movem 1 px, Shift + setas movem 10 px. Alt ignora encaixes.\nCtrl+K abre comandos. F5 executa a prévia.\n\nEm Sinapses, clique no pino de saída e depois no de entrada.\nClique no fio para remover a ligação.","Synapse Studio   /   Atalhos");
+  MessageBox.Show("V    Selecionar     /     H    Mão     /     T    Texto     /     R    Retângulo     /     O    Elipse\n\nArraste no fundo para selecionar. Shift inclui outras camadas.\nDuplo clique no texto para editar. Espaço + arraste para navegar.\nRoda para zoom no cursor. F enquadra a prancheta e Tab oculta painéis.\nCtrl+D duplica, Ctrl+G agrupa e Ctrl+Shift+G desagrupa.\nSetas movem 1 px, Shift + setas movem 10 px. Alt ignora encaixes.\nCtrl+K abre comandos. F5 executa a prévia.\n\nEm Sinapses, clique no pino de saída e depois no de entrada.\nClique no fio para remover a ligação. Arraste o fundo para navegar.\nShift + arraste seleciona. Clique direito insere nós. F enquadra o fluxo.","Synapse Studio   /   Atalhos");
  }
  bool hasDocument=false;
  void StartProject(Project q){Reset(q,"");}

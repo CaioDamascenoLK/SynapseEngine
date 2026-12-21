@@ -23,7 +23,7 @@ public partial class Studio:Window {
  Window preview;
  Dictionary<string,Action> commands=new Dictionary<string,Action>();
  public Item Current{get{return P.Find(selected);}}
- public static readonly Dictionary<string,string> Types=new Dictionary<string,string>{{"title","Título"},{"text","Texto"},{"field","Campo"},{"button","Botão"},{"out","Saída"},{"image","Imagem"},{"table","Tabela"},{"chart","Gráfico"},{"tabs","Abas"},{"file","Arquivo"},{"rect","Retângulo"},{"ellipse","Elipse"},{"link","Link"}};
+ public static readonly Dictionary<string,string> Types=new Dictionary<string,string>{{"title","Título"},{"text","Texto"},{"field","Campo"},{"button","Botão"},{"out","Saída"},{"image","Imagem"},{"table","Tabela"},{"chart","Gráfico"},{"tabs","Abas"},{"file","Arquivo"},{"rect","Retângulo"},{"ellipse","Elipse"},{"link","Link"},{"panel","Painel"},{"multiline","Área de texto"},{"select","Lista"},{"slider","Deslizante"},{"check","Seleção"},{"progress","Progresso"},{"line","Linha"}};
  [STAThread] public static void Main(){
   var app=new Application();UI.Theme();
   app.DispatcherUnhandledException+=(s,e)=>{MessageBox.Show(e.Exception.Message,"Synapse Studio");e.Handled=true;};
@@ -39,10 +39,10 @@ public partial class Studio:Window {
   commands.Add("Novo projeto",NewProject);commands.Add("Abrir arquivo",OpenFile);commands.Add("Salvar",()=>Save(false));commands.Add("Salvar como",()=>Save(true));
   commands.Add("Executar prévia",Play);commands.Add("Desfazer",()=>Travel(undo,redo));commands.Add("Refazer",()=>Travel(redo,undo));
   commands.Add("Exportar Windows",()=>Export(0));commands.Add("Exportar site",()=>Export(1));commands.Add("Exportar Android",()=>Export(2));
-  commands["Copiar"]=CopySelection;commands["Colar"]=Paste;commands["Duplicar"]=Duplicate;commands["Excluir"]=Remove;
-  commands["Agrupar"]=()=>Group(true);commands["Desagrupar"]=()=>Group(false);commands["Enquadrar"]=Fit;commands["Zoom 100%"]=()=>CameraZoom(1/zoom);
-  commands["Grade"]=()=>{gridOn=!gridOn;Redraw();};commands["Guias"]=()=>{smart=!smart;Redraw();};commands["Ocultar painéis"]=FocusMode;
-  commands["Biblioteca"]=()=>DockMode(0);commands["Console"]=()=>DockMode(2);
+  commands["Copiar"]=CopySelection;commands["Colar"]=Paste;commands["Duplicar"]=()=>{if(page==1)DuplicateNodes();else if(IsDesign)Duplicate();};commands["Excluir"]=()=>{if(page==1)DeleteNodes();else Remove();};
+  commands["Agrupar"]=()=>Group(true);commands["Desagrupar"]=()=>Group(false);commands["Enquadrar"]=()=>{if(page==1)FitNodes();else Fit();};commands["Zoom 100%"]=()=>{if(page==1)SetZoom(1/graphZoom);else CameraZoom(1/zoom);};
+  commands["Grade"]=()=>{if(page==1)snapNodes=!snapNodes;else gridOn=!gridOn;Redraw();};commands["Guias"]=()=>{smart=!smart;Redraw();};commands["Ocultar painéis"]=FocusMode;
+  commands["Moldes"]=()=>{page=DesignPage;dockMode=3;Redraw();};commands["Biblioteca"]=()=>DockMode(0);commands["Console"]=()=>DockMode(2);
   for(int j=0;j<sections.Length;j++){int ix=j;commands[sections[ix]]=()=>{page=ix;Redraw();};}
   BuildChrome();BindStage();
   PreviewKeyDown+=(s,e)=>{
@@ -51,7 +51,7 @@ public partial class Studio:Window {
     if(Keyboard.Modifiers==ModifierKeys.Control&&e.Key==Key.O)OpenFile();
     if(Keyboard.Modifiers==ModifierKeys.Control&&e.Key==Key.N)NewProject();return;
    }
-   if(page==1&&e.Key==Key.F&&!(Keyboard.FocusedElement is TextBox)){frameGraph=true;Redraw();return;}
+   if(page==1&&!(Keyboard.FocusedElement is TextBox)&&!(Keyboard.FocusedElement is ComboBox)&&FlowKey(e)){e.Handled=true;return;}
    if(!(Keyboard.FocusedElement is TextBox)&&IsDesign&&CanvasKey(e)){e.Handled=true;return;}
      if(e.Key==Key.F5){Keyboard.ClearFocus();Play();e.Handled=true;return;}
    if(Keyboard.Modifiers.HasFlag(ModifierKeys.Control)){
@@ -62,11 +62,11 @@ public partial class Studio:Window {
     else if(e.Key==Key.Z)Travel(undo,redo);else if(e.Key==Key.Y)Travel(redo,undo);else return;e.Handled=true;
    }else if(e.Key==Key.Delete&&page==0&&!(Keyboard.FocusedElement is TextBox))Remove();
   };
-  Closing+=(s,e)=>{if(!CloseAll())e.Cancel=true;};Closed+=(s,e)=>{server.Dispose();script.Dispose();};
-  Reset(P,"");hasDocument=false;Home();Log("Studio 3.1   /   Windows x64   ·   Ctrl+K para comandos   ·   F5 para testar");
+  Closing+=(s,e)=>{if(!CloseAll())e.Cancel=true;};Closed+=(s,e)=>{StopAudio();server.Dispose();script.Dispose();CleanSession();};
+  Reset(P,"");hasDocument=false;Home();Log("Studio 3.2   /   Windows x64   ·   Ctrl+K para comandos   ·   F5 para testar");
  }
  void Caption(){
-  DocumentTabs();projectName.Text=P.name+(saved==last?"":"  •");Title=projectName.Text+" — Synapse Studio 3.1";
+  DocumentTabs();projectName.Text=P.name+(saved==last?"":"  •");Title=projectName.Text+" — Synapse Studio 3.2";
  }
  public void Log(string line){
   if(!Dispatcher.CheckAccess()){Dispatcher.BeginInvoke(new Action(()=>Log(line)));return;}
@@ -111,7 +111,7 @@ public partial class Studio:Window {
   if(preview!=null)preview.Close();
   var v=new Viewer(Project.Parse(P.Save()),false,variant);v.Log=Log;v.Logic.Trace=n=>{
    Log("Nó "+n.id+"   /   "+n.key);
-   var board=viewport.Content as Canvas;
+   var board=flowBoard;
    if(page==1&&board!=null)foreach(var b in board.Children.OfType<Border>())if(object.Equals(b.Tag,n.id))b.BorderBrush=UI.C(UI.Mint);
   };
   preview=v.Open();preview.Owner=this;preview.Closed+=(s,e)=>preview=null;preview.Show();Log("Prévia iniciada.");
@@ -127,7 +127,7 @@ public partial class Studio:Window {
  void NewProject(){
   Choose("Novo projeto",new Dictionary<string,Action>{
    {"Aplicativo em branco   ·   960 × 640",()=>Blank(false)},{"Site em branco   ·   1440 × 1024",()=>Blank(true)},
-   {"Personalizar dimensões…",CustomBoard},{"Prisma   /   Conversor",()=>StartProject(Showcase(false))},{"Forma   /   Portfólio",()=>StartProject(Showcase(true))},{"Condição   /   Dois caminhos",()=>StartProject(Project.Example(1))}});
+   {"Personalizar dimensões…",CustomBoard},{"Prisma   /   Conversor",()=>StartProject(Showcase(false))},{"Forma   /   Portfólio",()=>StartProject(Showcase(true))},{"Pulso   /   Controles interativos",()=>StartProject(ControlPad())},{"Condição   /   Dois caminhos",()=>StartProject(Project.Example(1))}});
  }
  void Exports(){Choose("Exportar",commands.Where(x=>x.Key.StartsWith("Exportar")).ToDictionary(x=>x.Key,x=>x.Value));}
  void ResourcesView(){foreach(var c in P.items.Where(x=>x.data!=null))Log("Imagem #"+c.id+" · "+c.label+" · "+c.data.Length*3/4096+" KiB");Log(P.items.Count+" componentes · "+P.items.Count(x=>x.data!=null)+" imagens · "+P.functions.Count+" funções · "+P.items.Where(x=>x.graph!=null).Sum(x=>x.graph.Count)+" nós");}
@@ -137,9 +137,11 @@ public partial class Studio:Window {
    int ix=j;if(j==3)nav.Children.Add(Rule(true));
    nav.Children.Add(ActionKey(sectionIcons[j],sections[j],()=>{page=ix;Redraw();},sections[j],page==ix,false,15));
   }
+  if(page!=5)StopAudio();if(page!=3&&pulse!=null)pulse.Stop();
+  tools.IsEnabled=true;
   viewport.Content=null;
   bool free=IsDesign;railHost.Visibility=free?Visibility.Visible:Visibility.Collapsed;
-  stageHost.Child=free?(UIElement)stage:viewport;
+  stageHost.Child=free?(UIElement)stage:page==1?(UIElement)flow:viewport;
   dockBar.Visibility=Visibility.Visible;
   status.Text="    SYNAPSE     /     "+P.items.Count+" camadas     ·     "+(filename==""?"Projeto em memória":filename);
   DockMode(dockMode);

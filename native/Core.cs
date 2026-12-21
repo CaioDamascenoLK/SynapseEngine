@@ -11,7 +11,7 @@ public class Box { public double x,y,w=360,h=52;
  public Box Copy(){return (Box)MemberwiseClone();}
  public double Right(){return x+w;} public double Bottom(){return y+h;} }
 public class Node {
- public int id,next,other; public int? @ref;
+ public int id,next,other,target; public int? @ref;
  public string key,arg="",memo="";
  public double x,y;
  public Node(){}
@@ -27,6 +27,8 @@ public class Item {
  public string layer="",group="",align="left",href="";
  public bool locked,hidden,bold,italic;
  public string hover,pressed,shadow="none";
+ public string options="Opção A\nOpção B\nOpção C";
+ public double value=0;
  public double stroke=1;
  public double opacity=1;
  public Box Pos(int variant){return variant==1?(tablet??layout):variant==2?(mobile??layout):layout;}
@@ -70,7 +72,7 @@ public class Project {
    var a=c.layout;
    if(!(c.opacity>=0&&c.opacity<=1&&c.stroke>=0&&c.stroke<=80))throw new Exception("Dimensões inválidas.");
    y+=a.h+16;c.label=c.label??"";c.Init();
-   if(c.graph!=null&&(c.graph.Count>64||c.graph.Any(n=>n==null||n.key==null||n.id<1||!(n.x>=0&&n.y>=0&&n.x<=20000&&n.y<=20000))||c.graph.Select(n=>n.id).Distinct().Count()!=c.graph.Count))throw new Exception("Grafo inválido.");
+   if(c.graph!=null&&(c.graph.Count>64||c.graph.Any(n=>n==null||n.key==null||n.id<1||!(Math.Abs(n.x)<=1000000&&Math.Abs(n.y)<=1000000))||c.graph.Select(n=>n.id).Distinct().Count()!=c.graph.Count))throw new Exception("Grafo inválido.");
   }
   if(p.functions.Any(f=>f==null||f.steps==null||f.steps.Count>32||f.steps.Any(n=>n==null)))throw new Exception("Função inválida.");
   if(p.height==0)p.height=Math.Max(500,(int)Math.Min(64000,Math.Ceiling(p.items.Select(c=>c.layout.Bottom()+36).DefaultIfEmpty().Max())));
@@ -103,7 +105,17 @@ public class Project {
  }
 }
 public class Engine {
+ public static bool Input(Item i){return i!=null&&new[]{"field","multiline","select","slider","check"}.Contains(i.kind);}
+ public static bool Output(Item i){return i!=null&&(i.kind=="out"||i.kind=="progress");}
+ public static bool Effect(string key){return key=="settext"||key=="setcolor"||key=="show"||key=="alpha";}
+ public static bool Accepts(string op,Item i){return i!=null&&(op!="settext"||new[]{"text","title","out","link","button"}.Contains(i.kind));}
+ public Action<Node,string> Change;
+ public static string[] Options(Item c){return (c.options??"").Replace("\r","").Split('\n').Take(100).ToArray();}
+ public static double Percent(double value){return Math.Min(100,Math.Max(0,value));}
+ public static string Initial(Item c){return c.kind=="slider"?F(Percent(c.value)):c.kind=="select"?Options(c).First():c.kind=="check"?(c.value==0?"0":"1"):"";}
+
  public static readonly Dictionary<string,string> Ops=new Dictionary<string,string>{
+ {"settext","Definir texto"},{"setcolor","Cor de fundo"},{"show","Visibilidade"},{"alpha","Opacidade"},{"round","Arredondar"},{"abs","Valor absoluto"},
  {"cf","°C → °F"},{"fc","°F → °C"},{"plus","Somar"},{"minus","Subtrair"},{"times","Multiplicar"},{"divide","Dividir"},{"if","Se ≥ / Senão"},{"join","Adicionar texto"},{"trim","Remover espaços"},{"upper","Maiúsculas"},{"lower","Minúsculas"},{"count","Contar caracteres"},{"repeat","Repetir texto"},{"set","Guardar variável"},{"get","Ler variável"},{"call","Chamar função"},{"url","Codificar URL"},{"sonar","Sonar · Absorção"},{"db","Endereço MySQL"},{"bars","Código 128C"},{"hash","Arquivo · SHA-256"},{"read","Arquivo · Ler UTF-8"}};
  public readonly Project P;
  readonly Dictionary<string,string> globals=new Dictionary<string,string>();
@@ -119,10 +131,10 @@ public class Engine {
  public void Check(){
   if(P.items.Count==0)throw new Exception("Adicione componentes.");
   foreach(var c in P.items){
-   if(!new[]{"title","text","field","button","out","file","image","table","chart","tabs","rect","ellipse","link"}.Contains(c.kind))throw new Exception("Componente não disponível no desktop: "+c.kind);
+   if(!new[]{"title","text","field","button","out","file","image","table","chart","tabs","rect","ellipse","link","panel","multiline","select","slider","check","progress","line"}.Contains(c.kind))throw new Exception("Componente não disponível no desktop: "+c.kind);
    if(c.kind!="button")continue;
    var src=P.Find(c.from);var dst=P.Find(c.to);
-   if(src==null||!(src.kind=="field"||src.kind=="file")||dst==null||dst.kind!="out")throw new Exception(c.label+" · conecte um campo e uma saída.");
+   if(src==null||!(Input(src)||src.kind=="file")||!Output(dst))throw new Exception(c.label+" · conecte um campo e uma saída.");
    var first=c.graph.SingleOrDefault(x=>x.key=="from");
    if(first==null||c.graph.Count(x=>x.key=="to")!=1)throw new Exception("Entrada ou saída ausente.");
    var seen=new HashSet<int>();var active=new HashSet<int>();
@@ -133,7 +145,9 @@ public class Engine {
     if(file!=(n.key=="hash"||n.key=="read"))throw new Exception("Entrada de arquivo incompatível.");
     if(!seen.Add(id)||n.key=="to")return;
     if(!Ops.ContainsKey(n.key))throw new Exception("Operação indisponível: "+n.key);
-    if(n.@ref>0&&!P.items.Any(x=>x.id==n.@ref&&x.kind=="field"))throw new Exception("Segundo campo ausente.");
+    if(n.@ref>0&&!P.items.Any(x=>x.id==n.@ref&&Input(x)))throw new Exception("Segundo campo ausente.");
+    if(Effect(n.key)&&!Accepts(n.key,P.Find(n.target)))throw new Exception("Escolha a camada do nó #"+n.id);
+    if(n.key=="bars"&&dst.kind=="progress")throw new Exception("Use uma saída de texto para o código de barras.");
     if(n.key=="call"&&!P.functions.Any(f=>f.name==n.arg))throw new Exception("Função ausente: "+n.arg);
     if(n.key=="bars"&&!c.graph.Any(x=>x.key=="to"&&x.id==n.next))throw new Exception("Conecte o código de barras diretamente à saída.");
     active.Add(id);visit(n.next,false);
@@ -153,6 +167,12 @@ public class Engine {
    if(n.key=="to")return v;
    int next=n.next;string arg=n.@ref>0?fields[n.@ref.Value]:n.arg??"";
    if(n.key=="if"){if(Num(v)<Num(arg))next=n.other;}
+   else if(Effect(n.key)){
+    string val=string.IsNullOrEmpty(arg)?v:arg;
+    if(n.key=="setcolor"&&!System.Text.RegularExpressions.Regex.IsMatch(val,"^#[0-9A-Fa-f]{6}$"))throw new Exception("Use uma cor #RRGGBB.");
+    if(n.key=="show"||n.key=="alpha")Num(val);
+    if(Change!=null)Change(n,val);
+   }
    else if(n.key=="call"){
     foreach(var step in P.functions.First(f=>f.name==arg).steps){
      if(!new[]{"trim","upper","lower","count","url","plus","minus","times","divide","join","repeat"}.Contains(step.key))throw new Exception("Operação de função inválida.");
@@ -171,6 +191,7 @@ public class Engine {
   var vars=a.StartsWith("@")?globals:local;
   if(v.Length>2000000)throw new Exception("Texto muito longo.");
   switch(op){
+   case "round":return F(Math.Floor(Num(v)+.5));case "abs":return F(Math.Abs(Num(v)));
    case "plus":return F(Num(v)+Num(a));case "minus":return F(Num(v)-Num(a));
    case "times":return F(Num(v)*Num(a));case "divide":if(Num(a)==0)throw new Exception("Divisão por zero.");return F(Num(v)/Num(a));
    case "cf":return F(Num(v)*1.8+32)+" °F";case "fc":return F((Num(v)-32)/1.8)+" °C";

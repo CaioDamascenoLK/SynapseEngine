@@ -23,29 +23,58 @@ public class Database:IDisposable {
  [DllImport(lib,CallingConvention=CallingConvention.Cdecl)]static extern int sqlite3_changes(IntPtr db);
  public Database(string path){if(sqlite3_open16(path,out db)!=0){Dispose();throw new Exception("Não foi possível abrir o banco SQLite.");}}
  Exception Error(){return new Exception(Marshal.PtrToStringUni(sqlite3_errmsg16(db)));}
- public string Query(string sql){
+ [DllImport(lib,CallingConvention=CallingConvention.Cdecl)]static extern int sqlite3_column_type(IntPtr stmt,int col);
+ [DllImport(lib,CallingConvention=CallingConvention.Cdecl)]static extern int sqlite3_column_bytes(IntPtr stmt,int col);
+ public class Result {
+  public readonly List<string> columns=new List<string>();
+  public readonly List<string[]> rows=new List<string[]>();
+  public bool limited;public int changes;
+  public override string ToString(){
+   if(columns.Count==0)return "Concluído · "+changes+" linhas alteradas";
+   var text=new StringBuilder();text.AppendLine(string.Join("\t",columns));
+   foreach(var row in rows)text.AppendLine(string.Join("\t",row.Select(t=>t??"NULL")));
+   if(limited)text.AppendLine("… limite da visualização");
+   return text.ToString();
+  }
+ }
+ public string Query(string sql){return Read(sql).ToString();}
+ public Result Read(string sql){
   IntPtr stmt;
   if(sqlite3_prepare16_v2(db,sql,-1,out stmt,IntPtr.Zero)!=0)throw Error();
-  if(stmt==IntPtr.Zero)return "";
+  var data=new Result();if(stmt==IntPtr.Zero)return data;
   try{
    int n=sqlite3_column_count(stmt),result;
-   var text=new StringBuilder();
-   for(int i=0;i<n;i++)text.Append(Marshal.PtrToStringUni(sqlite3_column_name16(stmt,i))+"\t");
-   text.AppendLine();
-   for(int row=0;(result=sqlite3_step(stmt))==100;row++){
-    if(row>=500||text.Length>200000){text.AppendLine("… limite da visualização");break;}
-    for(int i=0;i<n;i++)text.Append((Marshal.PtrToStringUni(sqlite3_column_text16(stmt,i))??"NULL")+"\t");
-    text.AppendLine();
+   for(int i=0;i<n;i++)data.columns.Add(Marshal.PtrToStringUni(sqlite3_column_name16(stmt,i)));
+   int used=0;
+   while((result=sqlite3_step(stmt))==100){
+    if(data.rows.Count>=500||used>=200000){data.limited=true;break;}
+    var row=new string[n];
+    for(int i=0;i<n;i++){
+     int kind=sqlite3_column_type(stmt,i);
+     if(kind==5)continue;
+     if(kind==4)row[i]="[BLOB · "+sqlite3_column_bytes(stmt,i)+" B]";
+     else if(sqlite3_column_bytes(stmt,i)>65536){row[i]="[texto longo]";data.limited=true;}
+     else row[i]=Marshal.PtrToStringUni(sqlite3_column_text16(stmt,i));
+     used+=(row[i]??"").Length+1;
+    }
+    data.rows.Add(row);
    }
    if(result!=100&&result!=101)throw Error();
-   return n==0?"Concluído · "+sqlite3_changes(db)+" linhas alteradas":text.ToString();
+   data.changes=sqlite3_changes(db);return data;
   }finally{sqlite3_finalize(stmt);}
  }
  public void Dispose(){if(db!=IntPtr.Zero){sqlite3_close(db);db=IntPtr.Zero;}}
 }
 public static class Wave {
  // EZvoice: clamp ±24 dB, then convert dB to linear amplitude.
- public static int Process(string source,string dest,double db,bool filter,bool compress){
+ public sealed class Clip {
+  public string file;public int rate,channels,peak,clipped;
+  public double seconds;
+  public int[] peaks=new int[1800];
+  public string Decibels {get{return peak==0?"−∞ dB":(20*Math.Log10(peak/32768.0)).ToString("0.0")+" dB";}}
+ }
+ public static int Process(string source,string dest,double db,bool filter,bool compress){return Analyze(source,dest,db,filter,compress).peak;}
+ public static Clip Analyze(string source,string dest=null,double db=0,bool filter=false,bool compress=false){
   if(new FileInfo(source).Length>134217728)throw new Exception("Limite de 128 MB.");
   byte[] b=File.ReadAllBytes(source);
   var channels=0;int hz=0,offset=0,len=0;
@@ -58,6 +87,7 @@ public static class Wave {
    i+=size+(size&1);
   }
   if(channels<1||channels>2||hz<8000||hz>384000||len==0||len%(2*channels)!=0)throw new Exception("Use WAV PCM 16 bits mono ou estéreo.");
+  var clip=new Clip{file=dest??source,rate=hz,channels=channels,seconds=len/(2d*channels*hz)};
   double gain=Math.Pow(10,Math.Min(24,Math.Max(-24,db))/20),alpha=hz/(hz+2*Math.PI*85);
   var prev=new double[channels];var hp=new double[channels];int peak=0;
   for(int i=0;i<len;i+=2){
@@ -66,10 +96,13 @@ public static class Wave {
    x=filter?hp[ch]:x;
    if(compress&&Math.Abs(x)>12000)x=Math.Sign(x)*(12000+(Math.Abs(x)-12000)/4);
    int v=(int)Math.Round(Math.Max(-32768,Math.Min(32767,x*gain)));
+   if(x*gain>32767||x*gain< -32768)clip.clipped++;
+   int bin=(int)((long)i*clip.peaks.Length/len);clip.peaks[bin]=Math.Max(clip.peaks[bin],Math.Abs(v));
    peak=Math.Max(peak,Math.Abs(v));b[k]=(byte)v;b[k+1]=(byte)(v>>8);
   }
+  clip.peak=peak;if(dest==null)return clip;
   if(string.Equals(Path.GetFullPath(source),Path.GetFullPath(dest),StringComparison.OrdinalIgnoreCase))throw new Exception("Use outro arquivo para a saída.");
-  File.WriteAllBytes(dest,b);return peak;
+  File.WriteAllBytes(dest,b);return clip;
  }
 }
 public sealed class Runner:IDisposable {
@@ -95,6 +128,6 @@ public sealed class Runner:IDisposable {
   p.Exited+=(s,e)=>log("Processo encerrado.");
   p.Start();proc=p;p.BeginOutputReadLine();p.BeginErrorReadLine();
  }
- public void Dispose(){if(proc!=null){try{if(!proc.HasExited)proc.Kill();}catch(InvalidOperationException){}finally{proc.Dispose();proc=null;}}}
+ public void Dispose(){if(proc!=null){try{if(!proc.HasExited){proc.Kill();proc.WaitForExit(1200);}}catch(InvalidOperationException){}finally{proc.Dispose();proc=null;}}}
 }
 }

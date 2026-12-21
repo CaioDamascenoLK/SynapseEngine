@@ -43,6 +43,7 @@ public partial class Studio {
    c.id=ids[c.id];if(c.group!="")c.group=groups[c.group];
    c.from=ids.ContainsKey(c.from)?ids[c.from]:same?c.from:0;
    c.to=ids.ContainsKey(c.to)?ids[c.to]:same?c.to:0;
+   if(c.graph!=null)foreach(var n in c.graph)n.target=ids.ContainsKey(n.target)?ids[n.target]:same?n.target:0;
    if(c.graph!=null)foreach(var n in c.graph)if(n.@ref.HasValue)n.@ref=ids.ContainsKey(n.@ref.Value)?ids[n.@ref.Value]:same?n.@ref.Value:0;
    foreach(var a in new[]{c.layout,c.mobile,c.tablet}.Where(a=>a!=null)){a.x+=16;a.y+=16;}
    P.items.Add(c);selected=c.id;selection.Add(c.id);
@@ -50,9 +51,64 @@ public partial class Studio {
   if(P.tabletHeight>0)P.Adapt(1);if(P.mobileHeight>0)P.Adapt(2);Commit();
  }
  void Duplicate(){CopySelection();Paste();}
+ // Rune's molde workflow, serialized as a subset of a native Synapse project.
+ Project MakePart(){
+  if(Chosen.Count==0)throw new Exception("Selecione as camadas que formarão o molde.");
+  var part=new Project{items=Chosen,width=P.width,height=P.height,tabletHeight=P.tabletHeight,mobileHeight=P.mobileHeight};
+  if(part.items.Any(c=>c.graph!=null&&c.graph.Any(n=>n.key=="call")))throw new Exception("Moldes precisam de nós internos, sem funções externas.");
+  try{new Engine(part).Check();}catch(Exception ex){throw new Exception("Inclua as entradas, destinos e saídas do molde. "+ex.Message);}
+  return Project.Parse(part.Save());
+ }
+ void SavePart(){
+  var part=MakePart();
+  var d=new SaveFileDialog{Filter="Molde Synapse|*.synpart",FileName="Componente.synpart"};
+  if(d.ShowDialog()!=true)return;
+  File.WriteAllText(d.FileName,part.Save());Log("Molde salvo · "+part.items.Count+" camadas");
+ }
+ void LoadPart(){
+  var path=FilePick("Molde Synapse|*.synpart");if(path==null)return;
+  if(new FileInfo(path).Length>32000000)throw new Exception("Molde acima do limite.");
+  InsertPart(Project.Parse(File.ReadAllText(path)));
+ }
+ void InsertPart(Project part){
+  new Engine(part).Check();
+  if(part.items.Any(c=>c.graph!=null&&c.graph.Any(n=>n.key=="call")))throw new Exception("Funções externas não são aceitas em moldes.");
+  foreach(var c in part.items)if(c.kind=="image"&&c.data!=null)UI.ImageFrom(c.data);
+  if(part.Save().Length+P.Save().Length>15990000)throw new Exception("O projeto excederia o limite de tamanho.");
+  for(int variant=0;variant<3;variant++){
+   if(variant!=0&&P.H(variant)==0)continue;
+   part.Adapt(variant);
+   var r=Rect.Empty;
+   foreach(var c in part.items){var a=c.Pos(variant);r.Union(new Rect(a.x,a.y,a.w,a.h));}
+   foreach(var c in part.items){var a=c.Pos(variant);a.x+=Math.Max(0,(P.W(variant)-r.Width)/2)-r.X-16;a.y+=Math.Max(0,(P.H(variant)-r.Height)/2)-r.Y-16;}
+  }
+  var old=copied;var source=copySource;
+  try{copied=part.items;copySource=null;Paste();Fit();}finally{copied=old;copySource=source;}
+ }
+ public static Project ControlPad(){
+  var q=new Project{name="Pulso · Controles",width=800,height=550,background="#141822"};
+  var card=q.Add("panel","Mesa",56,40,688,470);card.bg="#202736";card.radius=21;
+  Label(q,"Marca","P U L S O      /      0 1",87,65,280,28,14,"#6AE4C6",true);
+  Label(q,"Título","Luz ambiente",86,105,460,63,38,"#F8FCFF",true);
+  var dot=q.Add("ellipse","Lâmpada",590,85,86,86);dot.bg="#75F8D1";dot.opacity=.64;dot.shadow="deep";
+  q.Add("line","Divisor",91,194,609,2).bg="#415063";
+  var f=q.Add("slider","Intensidade",88,219,371,81);f.value=64;
+  var amount=q.Add("progress","Brilho",488,216,191,68);amount.value=64;amount.color="#7BF6D6";
+  var b=q.Add("button","Aplicar brilho",91,321,298,53);b.bg="#7BF6D6";b.@event="input";b.from=f.id;b.to=amount.id;
+  b.graph[1].key="alpha";b.graph[1].target=dot.id;
+  var tick=q.Add("check","Mostrar luz",423,323,230,47);tick.value=1;
+  var toggle=q.Add("button","Atualizar estado",91,400,298,53);toggle.bg="#BEC9F9";toggle.from=tick.id;toggle.@event="input";
+  var state=q.Add("out","Estado da luz",420,400,256,53);state.bg="#161F2C";state.color="#D0DEFA";toggle.to=state.id;
+  toggle.graph[1].key="show";toggle.graph[1].target=dot.id;toggle.graph[1].next=4;
+  toggle.graph.Add(new Node(4,"if",5,525,70){arg="1",other=6});
+  toggle.graph.Add(new Node(5,"join",3,770,6){arg="   /   Ligada"});
+  toggle.graph.Add(new Node(6,"join",3,770,187){arg="   /   Desligada"});
+  toggle.graph[2].x=1024;
+  return q;
+ }
  void Remove(){
   if(!IsDesign)return;var ids=new HashSet<int>(Chosen.Select(c=>c.id));P.items.RemoveAll(c=>ids.Contains(c.id));
-  foreach(var c in P.items){if(ids.Contains(c.from))c.from=0;if(ids.Contains(c.to))c.to=0;if(c.graph!=null)foreach(var n in c.graph)if(ids.Contains(n.@ref??0))n.@ref=0;}
+  foreach(var c in P.items){if(ids.Contains(c.from))c.from=0;if(ids.Contains(c.to))c.to=0;if(c.graph!=null)foreach(var n in c.graph){if(ids.Contains(n.@ref??0))n.@ref=0;if(ids.Contains(n.target))n.target=0;}}
   selection.Clear();selected=0;Commit();
  }
  void Reorder(bool raise){
@@ -135,20 +191,41 @@ public partial class Studio {
   if(!IsDesign)page=DesignPage;
   var text=kind=="table"?"Produto;Quantidade\nLápis;12":kind=="chart"?"Janeiro;25\nFevereiro;73":kind=="tabs"?"Início;Olá\nSobre;Nosso projeto":Types[kind];
   double w=size.HasValue?size.Value.Width:Math.Min(P.W(variant)-30,kind=="button"?176:kind=="ellipse"?136:254);
-  double h=size.HasValue?size.Value.Height:kind=="field"?82:new[]{"rect","ellipse","table","chart","tabs"}.Contains(kind)?136:54;
+  double h=size.HasValue?size.Value.Height:kind=="line"?3:kind=="multiline"?145:kind=="panel"?216:kind=="field"||kind=="slider"||kind=="select"?82:new[]{"rect","ellipse","table","chart","tabs"}.Contains(kind)?136:54;
   var loc=at??World(new Point(stage.ActualWidth/2,stage.ActualHeight/2));
   if(!at.HasValue){loc.X=Math.Max(0,Math.Min(P.W(variant)-w,loc.X-w/2));loc.Y=Math.Max(0,Math.Min(P.H(variant)-h,loc.Y-h/2));}
-  var c=P.Add(kind,text,loc.X,loc.Y,Math.Max(w,4),Math.Max(4,h));c.data=data;
+  var c=P.Add(kind,text,loc.X,loc.Y,Math.Max(w,4),Math.Max(2,h));c.data=data;
+  if(kind=="panel"){c.bg=P.target=="site"?"#E2E4E9":"#303440";c.radius=14;c.shadow="soft";}
+  if(kind=="line"){c.bg=Amber;c.radius=0;}
+  if(kind=="slider"||kind=="progress")c.value=60;
   if(variant!=0){var a=c.layout.Copy();c.Put(variant,a);double k=(double)P.width/P.W(variant);c.layout.x*=k;c.layout.y*=k;c.layout.w*=k;c.layout.h*=k;}
   if(kind=="rect"||kind=="ellipse"){c.bg=Amber;c.radius=kind=="ellipse"?0:10;}
   if(kind=="link")c.href="https://example.com";
   if(P.target=="site"&&kind!="button"&&kind!="out")c.color="#222329";
   if(kind=="button"){
-   c.from=P.items.Where(x=>x.kind=="field").Select(x=>x.id).LastOrDefault();
-   c.to=P.items.Where(x=>x.kind=="out").Select(x=>x.id).LastOrDefault();
+   c.from=P.items.Where(Engine.Input).Select(x=>x.id).LastOrDefault();
+   c.to=P.items.Where(Engine.Output).Select(x=>x.id).LastOrDefault();
   }
   if(P.tabletHeight>0)P.Adapt(1);if(P.mobileHeight>0)P.Adapt(2);
   Pick(c.id,false,false);mode="cursor";Commit();
+ }
+ void InsertForm(){
+  if(P.items.Count>496)throw new Exception("Faltam quatro camadas livres.");
+  page=DesignPage;var x=Math.Max(12,(P.width-350)/2);var y=Math.Max(12,(P.height-252)/2);
+  string group=Guid.NewGuid().ToString("N");
+  var card=P.Add("panel","Painel",x,y,350,252);card.bg="#252832";card.radius=16;card.group=group;
+  var f=P.Add("field","Entrada",x+22,y+16,306,78);f.group=group;
+  var b=P.Add("button","Converter em maiúsculas",x+22,y+105,306,46);b.group=group;
+  var o=P.Add("out","Resultado",x+22,y+169,306,58);o.group=group;
+  b.from=f.id;b.to=o.id;if(P.tabletHeight>0)P.Adapt(1);if(P.mobileHeight>0)P.Adapt(2);
+  Pick(b.id,false,false);Commit();
+ }
+ void WrapPanelContents(Item panel){
+  var r=Area(panel);var children=P.items.Where(x=>x!=panel&&!x.locked&&!x.hidden&&r.Contains(Area(x))).ToList();
+  if(children.Count==0){Log("Coloque as camadas inteiras dentro do painel.");return;}
+  P.items.Remove(panel);P.items.Insert(children.Min(x=>P.items.IndexOf(x)),panel);
+  panel.group=Guid.NewGuid().ToString("N");foreach(var child in children)child.group=panel.group;
+  Pick(panel.id,false,false);Commit();
  }
  void Design(){
   selection.RemoveWhere(id=>P.Find(id)==null);
@@ -181,7 +258,7 @@ public partial class Studio {
  void Layers(){
   heads.Children.Add(ActionKey("layers","Camadas",()=>{componentsTab=false;Redraw();},"",!componentsTab,false,14));
   heads.Children.Add(ActionKey("plus","Inserir",()=>{componentsTab=true;Redraw();},"",componentsTab,false,14));
-  if(componentsTab){
+  if(componentsTab){left.Children.Add(ActionKey("group","Formulário pronto",InsertForm,"Inclui painel, entrada, botão e saída"));
    foreach(var k in Types){var b=ActionKey(Symbol(k.Key),k.Value,()=>Add(k.Key));b.HorizontalContentAlignment=HorizontalAlignment.Left;left.Children.Add(b);}return;
   }
   var find=UI.Input("");find.ToolTip="Filtrar camadas";var magnifier=Glyph("search",UI.Muted,14);
@@ -271,7 +348,11 @@ public partial class Studio {
   if(c.kind=="button")right.Children.Add(ActionKey("rune","Editar fluxo",()=>{page=1;nodeId=2;Redraw();},"",false,true));
   if(c.kind=="image")right.Children.Add(ActionKey("import","Trocar imagem",ImportImage));
   if(c.kind=="link")Field(right,"Endereço HTTPS",c.href,s=>c.href=s);
-  if(c.kind!="rect"&&c.kind!="ellipse"&&c.kind!="image"){
+  if(c.kind=="panel")right.Children.Add(UI.B("Agrupar conteúdo do painel",()=>WrapPanelContents(c)));
+  if(c.kind=="select")Field(right,"Opções · uma por linha",c.options,s=>c.options=s,true);
+  if(c.kind=="slider"||c.kind=="progress")Number(right,"Valor inicial",c.value,0,100,v=>c.value=v);
+  if(c.kind=="check")right.Children.Add(UI.B(c.value==0?"Iniciar marcado":"Iniciar desmarcado",()=>{c.value=c.value==0?1:0;Commit();}));
+  if(!new[]{"rect","ellipse","image","panel","line"}.Contains(c.kind)){
    Head(right,"TIPOGRAFIA");
    Field(right,"Conteúdo",c.label,s=>c.label=s,true);
    var family=new ComboBox{Margin=new Thickness(3),ItemsSource=new[]{"Segoe UI","Segoe UI Light","Segoe UI Black","Georgia","Times New Roman","Arial","Consolas","Verdana"},SelectedItem=c.family??"Segoe UI"};

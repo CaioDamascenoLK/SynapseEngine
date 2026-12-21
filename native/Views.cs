@@ -100,8 +100,29 @@ public class Viewer {
   P=p;Logic=new Engine(p);
   Surface=new Canvas{Width=p.W(device),Height=p.H(device)>0?p.H(device):Math.Max(500,p.items.Select(i=>i.Pos(device).Bottom()+36).DefaultIfEmpty().Max()),ClipToBounds=!design,Background=UI.C(p.background,UI.Panel)};
   foreach(var c in p.items){
-   var a=c.Pos(device);var el=Part(c,design,a,device);el.IsHitTestVisible=!design;el.Opacity=c.opacity;Parts.Add(c.id,el);if(!c.hidden)UI.At(Surface,el,a.x,a.y);
+   var a=c.Pos(device);var el=Part(c,design,a,device);el.IsHitTestVisible=!design;el.Opacity=c.opacity;Parts.Add(c.id,el);el.Visibility=c.hidden?Visibility.Collapsed:Visibility.Visible;UI.At(Surface,el,a.x,a.y);
   }
+  Logic.Change=(n,v)=>{
+   var host=Parts[n.target];
+   if(n.key=="show")host.Visibility=Engine.Num(v)!=0?Visibility.Visible:Visibility.Collapsed;
+   if(n.key=="alpha")host.Opacity=Engine.Percent(Engine.Num(v))/100;
+   if(n.key=="setcolor")host.Background=UI.C(v);
+   if(n.key=="settext"){
+    if(host.Child is Button)((Button)host.Child).Content=v;
+    else if(host.Child is TextBlock)((TextBlock)host.Child).Text=v;
+    else if(host.Child is TextBox)((TextBox)host.Child).Text=v;
+   }
+  };
+ }
+ void Changed(Item c,string v){
+  Values[c.id]=v;
+  foreach(var b in P.items.Where(b=>b.kind=="button"&&b.from==c.id&&b.@event=="input"))Execute(b);
+ }
+ UIElement Progress(Item c,double value){
+  double pct=Engine.Percent(value);
+  var grid=new Grid{Margin=new Thickness(5)};
+  var bar=new ProgressBar{Minimum=0,Maximum=100,Value=pct,Foreground=UI.C(c.color,UI.Gold),Background=UI.C("#373A43"),BorderThickness=new Thickness(0),Height=9,VerticalAlignment=VerticalAlignment.Bottom};
+  grid.Children.Add(bar);var text=UI.T(c.label+"    "+Math.Round(pct)+"%",13,c.color??UI.Ink,true);text.Margin=new Thickness(0,0,0,12);grid.Children.Add(text);return grid;
  }
  Border Part(Item c,bool design,Box a,int device){
   var border=new Border{Width=a.w,Height=a.h,Background=c.bg==null&&c.kind!="out"?(Brush)Brushes.Transparent:UI.C(c.bg,UI.Soft),BorderBrush=UI.C(c.border,c.bg??P.background??UI.Panel),BorderThickness=new Thickness(c.border==null?0:c.stroke),CornerRadius=new CornerRadius(Math.Min(80,Math.Max(0,c.radius??6))),ClipToBounds=true};
@@ -113,15 +134,34 @@ public class Viewer {
   txt.FontStyle=c.italic?FontStyles.Italic:FontStyles.Normal;
   border.Child=txt;
   if(c.kind=="ellipse"){border.CornerRadius=new CornerRadius(20000);border.Child=null;}
-  if(c.kind=="rect")border.Child=null;
+  if(c.kind=="rect"||c.kind=="panel"||c.kind=="line")border.Child=null;
+  if(c.kind=="progress")border.Child=Progress(c,c.value);
+  if(c.kind=="check"){
+   var tick=new CheckBox{Content=c.label,Foreground=txt.Foreground,FontSize=txt.FontSize,VerticalAlignment=VerticalAlignment.Center,VerticalContentAlignment=VerticalAlignment.Center,Margin=new Thickness(6),IsChecked=c.value!=0};
+   Values[c.id]=Engine.Initial(c);tick.Checked+=(s,e)=>Changed(c,"1");tick.Unchecked+=(s,e)=>Changed(c,"0");border.Child=tick;
+  }
+  if(c.kind=="select"||c.kind=="slider"){
+   var layout=new DockPanel{Margin=new Thickness(4)};var name=UI.T(c.label,13,c.color??UI.Ink);
+   DockPanel.SetDock(name,Dock.Top);layout.Children.Add(name);
+   Values[c.id]=Engine.Initial(c);
+   if(c.kind=="select"){
+    var combo=new ComboBox{ItemsSource=Engine.Options(c),SelectedIndex=0,VerticalAlignment=VerticalAlignment.Center};
+    combo.SelectionChanged+=(s,e)=>Changed(c,(string)combo.SelectedItem??"");layout.Children.Add(combo);
+   }else{
+    var slider=new Slider{Minimum=0,Maximum=100,Value=Engine.Percent(c.value),IsSnapToTickEnabled=true,TickFrequency=1,VerticalAlignment=VerticalAlignment.Center};
+    name.Text=c.label+"    "+Values[c.id];slider.ValueChanged+=(s,e)=>{name.Text=c.label+"    "+slider.Value;Changed(c,Engine.F(slider.Value));};layout.Children.Add(slider);
+   }
+   border.Child=layout;
+  }
   if(c.kind=="link"){
    txt.TextDecorations=TextDecorations.Underline;border.Cursor=Cursors.Hand;
    if(!design)border.MouseLeftButtonUp+=(s,e)=>{Uri dest;if(Uri.TryCreate(c.href,UriKind.Absolute,out dest)&&dest.Scheme==Uri.UriSchemeHttps&&MessageBox.Show("Abrir "+dest+"?","Link",MessageBoxButton.YesNo)==MessageBoxResult.Yes)System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(dest.AbsoluteUri){UseShellExecute=true});};
   }
-  if(c.kind=="field"){
+  if(c.kind=="field"||c.kind=="multiline"){
    var dock=new DockPanel();var label=UI.T(c.label,12,c.color??UI.Muted);label.FontFamily=txt.FontFamily;label.FontStyle=txt.FontStyle;label.FontWeight=txt.FontWeight;DockPanel.SetDock(label,Dock.Top);dock.Children.Add(label);
    var t=UI.Input("");t.ToolTip=c.hint;t.FontSize=txt.FontSize;t.FontFamily=txt.FontFamily;t.TextAlignment=txt.TextAlignment;Values[c.id]="";
-   t.TextChanged+=(s,e)=>{Values[c.id]=t.Text;foreach(var b in P.items.Where(b=>b.kind=="button"&&b.from==c.id&&b.@event=="input"))Execute(b);};
+   if(c.kind=="multiline"){t.AcceptsReturn=true;t.TextWrapping=TextWrapping.Wrap;t.VerticalScrollBarVisibility=ScrollBarVisibility.Auto;t.VerticalContentAlignment=VerticalAlignment.Top;}
+   t.TextChanged+=(s,e)=>Changed(c,t.Text);
    dock.Children.Add(t);border.Child=dock;
   }else if(c.kind=="file"){
    Values[c.id]="";
@@ -156,7 +196,8 @@ public class Viewer {
   var dest=Parts[b.to];
   try{
    string v=Logic.Run(b,Values);
-   if(Logic.ShowBars){
+   if(P.Find(b.to).kind=="progress"){dest.Child=Progress(P.Find(b.to),Engine.Num(v));}
+   else if(Logic.ShowBars){
     var can=new Canvas{Height=74,Background=Brushes.White};double x=10;bool dark=true;
     foreach(char ch in Engine.Bars(v)){int w=ch-'0';if(dark)UI.At(can,new Rectangle{Width=w,Height=54,Fill=Brushes.Black},x,4);x+=w;dark=!dark;}
     can.Width=x+10;UI.At(can,UI.T(v,9,UI.Base),6,54);dest.Child=new Viewbox{Child=can};
